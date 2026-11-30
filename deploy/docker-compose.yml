@@ -1,0 +1,31 @@
+# Stash + Caddy (automatic HTTPS). Run from the repo root:
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# Needs deploy/.env (copy deploy/.env.production.example) and STASH_DOMAIN in it.
+services:
+  stash:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - stash-data:/data
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2.8.4
+    restart: unless-stopped
+    depends_on: [stash]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      STASH_DOMAIN: ${STASH_DOMAIN:?set STASH_DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  stash-data:
+  caddy-data:
+  caddy-config:
