@@ -121,6 +121,7 @@ ADMIN_HTML = page("Stash admin", """
   </div>
   <div class='card'><h2>Invites</h2><div class='scroll'><table id='inv'></table></div></div>
   <div class='card'><h2>Members</h2><div class='scroll'><table id='users'></table></div></div>
+  <div class='card'><h2>Instagram token</h2><p id='tokstat' class='muted'>Checking…</p></div>
   <div class='card'><h2>Waitlist</h2><p class='muted'>People who DMed @stash without an invite and replied WAITLIST.</p><div class='scroll'><table id='wait'></table></div></div>
 </div>
 <script>
@@ -129,7 +130,11 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json'}});
  if(r.status===401)throw new Error('Wrong admin token.');if(!r.ok)throw new Error(await r.text());return r.json()}
-async function load(){
+async function tokenStatus(){try{const k=await api('/api/admin/instagram-token');
+ $('tokstat').innerHTML=!k.auto_refresh?'Dry run: no IG_ACCESS_TOKEN set, so replies are only logged.'
+  :`Valid for <b>${k.days_left} more days</b> (until ${esc(k.expires_at.slice(0,10))}). Refreshed automatically every week${k.refreshed_at?`; last on ${esc(k.refreshed_at.slice(0,10))}`:'; first refresh 7 days after it was added'}.`
+  +(k.last_error?`<br><span class=err>Last refresh failed: ${esc(k.last_error)}</span>`:'')}catch(e){$('tokstat').textContent=e.message}}
+async function load(){tokenStatus();
  const [inv,users,wait]=await Promise.all([api('/api/admin/invites'),api('/api/admin/users'),api('/api/admin/waitlist')]);
  $('inv').innerHTML='<tr><th>Code</th><th>For</th><th>Used</th><th>Expires</th><th>Link</th><th></th></tr>'+inv.map(i=>`<tr><td class=mono>${esc(i.code)}</td><td>${esc(i.note)}</td><td>${i.uses}/${i.max_uses}</td><td class=mono>${esc((i.expires_at||'never').slice(0,10))}</td><td class=mono style="font-size:.75rem">${esc(i.url)}</td><td>${i.revoked?'<span class=pill>cancelled</span>':`<button class=ghost data-rv="${esc(i.code)}">Cancel</button>`}</td></tr>`).join('');
  $('users').innerHTML='<tr><th>Name</th><th>Instagram</th><th>Saves</th><th>Invite</th><th>Status</th><th></th></tr>'+users.map(u=>`<tr><td>${esc(u.name)}</td><td>${u.igsid?'<span class=ok>linked</span>':'<span class=muted>not linked</span>'}</td><td>${u.saves}</td><td class=mono>${esc(u.invite_code)}</td><td>${esc(u.status)}</td><td><button class=ghost data-u="${u.id}" data-s="${u.status==='active'?'revoked':'active'}">${u.status==='active'?'Turn off':'Turn on'}</button></td></tr>`).join('');
