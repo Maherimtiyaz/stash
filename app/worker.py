@@ -24,8 +24,10 @@ def understand(caption: str, url: str) -> tuple[str, list[str]]:
 
 
 class Worker:
-    def __init__(self, db: Database, messenger: Messenger, max_send_attempts: int = 5, reminders=None, default_tz: str = "UTC"):
+    def __init__(self, db: Database, messenger: Messenger, max_send_attempts: int = 5, reminders=None, default_tz: str = "UTC",
+                 token_keeper=None):
         self.db = db
+        self.token_keeper = token_keeper  # refreshes the Instagram token weekly (app/tokens.py)
         self.messenger = messenger
         self.reminders = reminders
         self.default_tz = default_tz
@@ -97,6 +99,11 @@ class Worker:
         return sent
 
     def tick(self) -> None:
+        if self.token_keeper:
+            try:
+                self.token_keeper.maybe_refresh()
+            except Exception:
+                log.exception("token refresh check failed")
         self.process_saves()
         if self.reminders:
             self.reminders.process_due()

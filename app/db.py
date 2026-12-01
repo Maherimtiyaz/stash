@@ -114,6 +114,18 @@ CREATE TABLE IF NOT EXISTS waitlist (
     created_at  TEXT NOT NULL,
     invited     INTEGER NOT NULL DEFAULT 0
 );
+-- The Instagram access token currently in use. It starts as IG_ACCESS_TOKEN and is
+-- refreshed automatically (app/tokens.py); seed_hash notices when a new one is pasted in.
+CREATE TABLE IF NOT EXISTS app_tokens (
+    name          TEXT PRIMARY KEY,
+    token         TEXT NOT NULL,
+    seed_hash     TEXT NOT NULL,
+    obtained_at   TEXT NOT NULL,
+    expires_at    TEXT NOT NULL,
+    refreshed_at  TEXT,
+    checked_at    TEXT,
+    last_error    TEXT
+);
 """
 
 

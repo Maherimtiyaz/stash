@@ -135,8 +135,9 @@ All routes need `Authorization: Bearer <token>`.
 
 1. Create a **Business or Creator** Instagram account for @stash.
 2. developers.facebook.com → Create app → add **Instagram** → "API setup with Instagram login". Add the @stash account and generate a token (`IG_ACCESS_TOKEN`). Copy the app secret (`IG_APP_SECRET`).
-3. Deploy this server on HTTPS (Railway, Render, Fly.io, a VPS + Caddy). For quick tests: `ngrok http 8000`.
+3. Deploy this server on HTTPS. **[GO_LIVE.md](GO_LIVE.md)** walks through it step by step on Oracle Cloud's free server, with Docker and automatic HTTPS (`Dockerfile`, `deploy/`). For quick tests: `ngrok http 8000`.
 4. In the app's Webhooks settings: callback `https://<your-domain>/webhooks/instagram`, verify token = `IG_VERIFY_TOKEN`, subscribe to **messages**.
+   The token is renewed automatically every week (`app/tokens.py`): Instagram tokens last 60 days, and the worker swaps the current one for a fresh one, keeping it in the database. The admin page shows days left; pasting a new `IG_ACCESS_TOKEN` replaces the stored one on restart.
 5. While the Meta app is in **development mode**, only Instagram accounts added as testers in the app's roles can trigger webhooks. That is enough for a private beta of a few friends. For more people, submit App Review for `instagram_business_manage_messages` (Advanced Access).
 6. **First real test:** share a reel to @stash and look at the server log. Confirm the `ig_reel` attachment fields (`reel_video_id`, `title`, `url`) match `app/instagram.py`, and adjust the parser if Meta's payload differs.
 

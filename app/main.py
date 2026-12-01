@@ -18,6 +18,7 @@ from .library import Library
 from .reminders import DryRunMailer, DryRunPusher, Mailer, Pusher, Reminders, SmtpMailer, WebPusher
 from . import security
 from .instagram import DryRunMessenger, GraphMessenger, Messenger, parse_webhook, verify_signature
+from .tokens import TokenKeeper
 from .worker import Worker
 
 log = logging.getLogger("stash")
@@ -27,6 +28,7 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")  # the web app's
 def create_app(settings: Settings | None = None, messenger: Messenger | None = None,
                mailer: Mailer | None = None, pusher: Pusher | None = None) -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines print request URLs, and token refreshes carry the token there
     s = settings or Settings.from_env()
     problems = security.secret_problems(s)
     if problems and s.is_production:
@@ -41,8 +43,13 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
     has_frontend = bool(dist and (dist / "index.html").is_file())
     bot = Bot(db, access, s.public_base_url, s.ig_username, app_path="/app" if has_frontend else "/library",
               library=library, default_tz=s.default_timezone)
+    token_keeper = None
     if messenger is None:
-        messenger = DryRunMessenger() if s.dry_run else GraphMessenger(s.access_token, s.graph_version)
+        if not s.dry_run:
+            token_keeper = TokenKeeper(db, s.access_token)
+            messenger = GraphMessenger(token_keeper.current, s.graph_version)
+        else:
+            messenger = DryRunMessenger()
     if mailer is None:
         mailer = (SmtpMailer(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.mail_from or s.smtp_user, s.smtp_starttls)
                   if s.smtp_host else DryRunMailer())
@@ -50,7 +57,7 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
         pusher = WebPusher(s.vapid_private_key, s.vapid_subject) if s.vapid_private_key else DryRunPusher()
     reminders = Reminders(db, access, mailer, pusher, s.public_base_url, has_frontend)
     reminders.public_key = s.vapid_public_key
-    worker = Worker(db, messenger, reminders=reminders, default_tz=s.default_timezone)
+    worker = Worker(db, messenger, reminders=reminders, default_tz=s.default_timezone, token_keeper=token_keeper)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -182,6 +189,12 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
             raise HTTPException(400, "status must be active or revoked")
         access.set_user_status(user_id, status)
         return {"ok": True}
+
+    @app.get("/api/admin/instagram-token", dependencies=[Depends(admin)])
+    def token_status():
+        if token_keeper is None:
+            return {"auto_refresh": False, "dry_run": True}
+        return token_keeper.status()
 
     @app.get("/api/admin/waitlist", dependencies=[Depends(admin)])
     def waitlist():

@@ -1,0 +1,8 @@
+# Caddy gets and renews the HTTPS certificate for STASH_DOMAIN by itself.
+{$STASH_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 55MB
+	}
+	reverse_proxy stash:8000
+}
