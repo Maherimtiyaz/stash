@@ -114,6 +114,15 @@ CREATE TABLE IF NOT EXISTS waitlist (
     created_at  TEXT NOT NULL,
     invited     INTEGER NOT NULL DEFAULT 0
 );
+-- People who left their email on the public home page (app/waitlist.py).
+CREATE TABLE IF NOT EXISTS signups (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    email        TEXT NOT NULL UNIQUE,
+    handle       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    invited_at   TEXT,
+    invite_code  TEXT
+);
 -- The Instagram access token currently in use. It starts as IG_ACCESS_TOKEN and is
 -- refreshed automatically (app/tokens.py); seed_hash notices when a new one is pasted in.
 CREATE TABLE IF NOT EXISTS app_tokens (
