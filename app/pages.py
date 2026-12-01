@@ -122,7 +122,8 @@ ADMIN_HTML = page("Stash admin", """
   <div class='card'><h2>Invites</h2><div class='scroll'><table id='inv'></table></div></div>
   <div class='card'><h2>Members</h2><div class='scroll'><table id='users'></table></div></div>
   <div class='card'><h2>Instagram token</h2><p id='tokstat' class='muted'>Checking…</p></div>
-  <div class='card'><h2>Waitlist</h2><p class='muted'>People who DMed @stash without an invite and replied WAITLIST.</p><div class='scroll'><table id='wait'></table></div></div>
+  <div class='card'><h2>Waitlist from the home page</h2><p class='muted'>People who left their email on the home page, first come first. <b>Invite</b> makes a single-use link and emails it to them (if email is set up); the link also shows here to send by hand.</p><p id='sinv' class='mono'></p><div class='scroll'><table id='signups'></table></div></div>
+  <div class='card'><h2>Waitlist from Instagram</h2><p class='muted'>People who DMed @stash without an invite and replied WAITLIST.</p><div class='scroll'><table id='wait'></table></div></div>
 </div>
 <script>
 let TOKEN='';try{TOKEN=sessionStorage.getItem('stash_admin')||''}catch(e){}
@@ -134,7 +135,9 @@ async function tokenStatus(){try{const k=await api('/api/admin/instagram-token')
  $('tokstat').innerHTML=!k.auto_refresh?'Dry run: no IG_ACCESS_TOKEN set, so replies are only logged.'
   :`Valid for <b>${k.days_left} more days</b> (until ${esc(k.expires_at.slice(0,10))}). Refreshed automatically every week${k.refreshed_at?`; last on ${esc(k.refreshed_at.slice(0,10))}`:'; first refresh 7 days after it was added'}.`
   +(k.last_error?`<br><span class=err>Last refresh failed: ${esc(k.last_error)}</span>`:'')}catch(e){$('tokstat').textContent=e.message}}
-async function load(){tokenStatus();
+async function signupsList(){try{const s=await api('/api/admin/signups');
+ $('signups').innerHTML='<tr><th>#</th><th>Email</th><th>Instagram</th><th>Joined</th><th></th></tr>'+(s.length?s.map(x=>`<tr><td>${x.position}</td><td>${esc(x.email)}</td><td>${x.handle?'@'+esc(x.handle):'<span class=muted>none</span>'}</td><td class=mono>${esc(x.created_at.slice(0,10))}</td><td>${x.invited_at?`<span class=pill>invited ${esc(x.invited_at.slice(0,10))}</span>`:`<button class=ghost data-si="${x.id}">Invite</button>`}</td></tr>`).join(''):'<tr><td colspan=5 class=muted>Nobody yet.</td></tr>')}catch(e){$('signups').innerHTML='<tr><td>'+esc(e.message)+'</td></tr>'}}
+async function load(){tokenStatus();signupsList();
  const [inv,users,wait]=await Promise.all([api('/api/admin/invites'),api('/api/admin/users'),api('/api/admin/waitlist')]);
  $('inv').innerHTML='<tr><th>Code</th><th>For</th><th>Used</th><th>Expires</th><th>Link</th><th></th></tr>'+inv.map(i=>`<tr><td class=mono>${esc(i.code)}</td><td>${esc(i.note)}</td><td>${i.uses}/${i.max_uses}</td><td class=mono>${esc((i.expires_at||'never').slice(0,10))}</td><td class=mono style="font-size:.75rem">${esc(i.url)}</td><td>${i.revoked?'<span class=pill>cancelled</span>':`<button class=ghost data-rv="${esc(i.code)}">Cancel</button>`}</td></tr>`).join('');
  $('users').innerHTML='<tr><th>Name</th><th>Instagram</th><th>Saves</th><th>Invite</th><th>Status</th><th></th></tr>'+users.map(u=>`<tr><td>${esc(u.name)}</td><td>${u.igsid?'<span class=ok>linked</span>':'<span class=muted>not linked</span>'}</td><td>${u.saves}</td><td class=mono>${esc(u.invite_code)}</td><td>${esc(u.status)}</td><td><button class=ghost data-u="${u.id}" data-s="${u.status==='active'?'revoked':'active'}">${u.status==='active'?'Turn off':'Turn on'}</button></td></tr>`).join('');
@@ -143,6 +146,7 @@ async function load(){tokenStatus();
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
  if(b.dataset.rv){await api(`/api/admin/invites/${b.dataset.rv}/revoke`,{method:'POST'});load()}
  if(b.dataset.u){await api(`/api/admin/users/${b.dataset.u}/status`,{method:'POST',body:JSON.stringify({status:b.dataset.s})});load()}
+ if(b.dataset.si){const r=await api(`/api/admin/signups/${b.dataset.si}/invite`,{method:'POST'});$('sinv').textContent=(r.emailed?'Emailed. Link: ':'Email is not set up, so send this link yourself: ')+r.url;signupsList();return}
  if(b.dataset.w){await api(`/api/admin/waitlist/${b.dataset.w}/invite`,{method:'POST'});load()}
 }catch(err){alert(err.message)}});
 $('create').onclick=async()=>{const j=await api('/api/admin/invites',{method:'POST',body:JSON.stringify({note:$('note').value,max_uses:+$('uses').value||1,expires_in_days:+$('days').value||null})});
