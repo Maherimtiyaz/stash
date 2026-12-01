@@ -1,8 +1,21 @@
 # Caddy gets and renews the HTTPS certificate for STASH_DOMAIN by itself.
+# The home page (/), its share image and /waitlist/* go to the waitlist service;
+# everything else (the app, invites, the Instagram webhook, admin) goes to the product.
 {$STASH_DOMAIN} {
 	encode zstd gzip
-	request_body {
-		max_size 55MB
+
+	@waitlist path / /og.png /waitlist /waitlist/*
+	handle @waitlist {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy waitlist:8100
 	}
-	reverse_proxy stash:8000
+
+	handle {
+		request_body {
+			max_size 55MB
+		}
+		reverse_proxy stash:8000
+	}
 }

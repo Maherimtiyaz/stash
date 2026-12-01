@@ -1,7 +1,8 @@
-# Stash + Caddy (automatic HTTPS). Run from the repo root:
-#   docker compose -f deploy/docker-compose.yml up -d --build
-# Needs deploy/.env (copy deploy/.env.production.example) and STASH_DOMAIN in it.
+# Stash: the product, the waitlist, and Caddy (automatic HTTPS) in front of both.
+# Deploy with deploy/deploy.sh, which rebuilds only the service whose code changed.
+# Needs deploy/.env (product) and deploy/waitlist.env (waitlist), from the .example files.
 services:
+  # The product: Instagram bot, web app, reminders. Image built from the repo root (minus waitlist/).
   stash:
     build: ..
     restart: unless-stopped
@@ -11,10 +12,20 @@ services:
     expose:
       - "8000"
 
+  # The public home page and email waitlist. Its own image (waitlist/ only), settings and database.
+  waitlist:
+    build: ../waitlist
+    restart: unless-stopped
+    env_file: waitlist.env
+    volumes:
+      - waitlist-data:/data
+    expose:
+      - "8100"
+
   caddy:
     image: caddy:2.8.4
     restart: unless-stopped
-    depends_on: [stash]
+    depends_on: [stash, waitlist]
     ports:
       - "80:80"
       - "443:443"
@@ -27,5 +38,6 @@ services:
 
 volumes:
   stash-data:
+  waitlist-data:
   caddy-data:
   caddy-config:
