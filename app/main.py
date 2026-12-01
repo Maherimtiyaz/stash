@@ -4,11 +4,13 @@ import mimetypes
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Body, Depends, FastAPI, Form, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, Form, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pathlib import Path
 
 from . import pages
+from .landing import landing_page
+from .waitlist import Waitlist, WaitlistError
 from .access import Access, AccessError
 from .api import build_router
 from .bot import Bot
@@ -73,6 +75,8 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
     security.install(app, s)
     app.state.reminders, app.state.mailer, app.state.pusher = reminders, mailer, pusher
     app.state.library = library
+    signups = Waitlist(db, access, mailer, s.public_base_url)
+    app.state.waitlist = signups
     app.include_router(build_router(access, library, reminders))
 
     # ------------------------------------------------------------------ Meta webhook
@@ -105,6 +109,32 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
                 log.exception("handling %s failed", msg.mid)
                 outcomes.append("error")
         return {"ok": True, "outcomes": outcomes}
+
+    # ------------------------------------------------------------------ public home page + waitlist
+    @app.get("/", response_class=HTMLResponse)
+    def home():
+        return landing_page(s.ig_username, base_url=s.public_base_url)
+
+    @app.post("/", response_class=HTMLResponse)
+    def join_waitlist(tasks: BackgroundTasks, email: str = Form(""), handle: str = Form(""), website: str = Form("")):
+        if website:  # the hidden field only bots fill in
+            return RedirectResponse("/", status_code=303)
+        try:
+            joined = signups.join(email, handle)
+        except WaitlistError as e:
+            return HTMLResponse(landing_page(s.ig_username, error=str(e), email=email[:254], handle=handle[:31],
+                                             base_url=s.public_base_url), status_code=400)
+        if not joined["already"]:
+            tasks.add_task(signups.confirm, joined["email"], joined["position"])
+        return landing_page(s.ig_username, joined=joined, base_url=s.public_base_url)
+
+    og_image = Path(__file__).parent / "static" / "og.png"
+
+    @app.get("/og.png", include_in_schema=False)
+    def og():
+        if not og_image.is_file():
+            raise HTTPException(404)
+        return FileResponse(og_image, media_type="image/png")
 
     # ------------------------------------------------------------------ invite + linking pages
     @app.get("/i/{code}", response_class=HTMLResponse)
@@ -195,6 +225,17 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
         if token_keeper is None:
             return {"auto_refresh": False, "dry_run": True}
         return token_keeper.status()
+
+    @app.get("/api/admin/signups", dependencies=[Depends(admin)])
+    def list_signups():
+        return signups.list()
+
+    @app.post("/api/admin/signups/{signup_id}/invite", dependencies=[Depends(admin)])
+    def invite_signup(signup_id: int):
+        try:
+            return signups.invite(signup_id)
+        except KeyError:
+            raise HTTPException(404, "not on the waitlist")
 
     @app.get("/api/admin/waitlist", dependencies=[Depends(admin)])
     def waitlist():

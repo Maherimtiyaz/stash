@@ -14,6 +14,7 @@ from .config import Settings
 RULES: list[tuple[str, re.Pattern, int]] = [
     ("POST", re.compile(r"^/api/v1/session$"), 10),     # swapping sign-in links
     ("POST", re.compile(r"^/i/[^/]+$"), 10),            # accepting invites
+    ("POST", re.compile(r"^/$"), 6),                     # joining the waitlist
     ("POST", re.compile(r"^/api/v1/reminders/test$"), 5),  # sends real messages
     ("POST", re.compile(r"^/api/v1/import$"), 6),           # big uploads
     ("*", re.compile(r"^/api/admin/"), 60),             # admin API (also slows token guessing)
@@ -62,6 +63,13 @@ APP_CSP = (
 )
 
 
+# The home page has no scripts at all: inline styles and Google Fonts only.
+HOME_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+    "img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+)
+
+
 def install(app: FastAPI, s: Settings) -> None:
     limiter = RateLimiter()
     app.state.limiter = limiter
@@ -90,9 +98,11 @@ def install(app: FastAPI, s: Settings) -> None:
         h.setdefault("Referrer-Policy", "no-referrer")          # sign-in links never leak to other sites
         h.setdefault("X-Frame-Options", "DENY")
         h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if path == "/":
+            h.setdefault("Content-Security-Policy", HOME_CSP)
         if path == "/app" or path.startswith("/app/"):
             h.setdefault("Content-Security-Policy", APP_CSP)
-        if path.startswith("/api/") or path in ("/welcome", "/library"):
+        if path.startswith("/api/") or path in ("/welcome", "/library") or (path == "/" and method == "POST"):
             h.setdefault("Cache-Control", "no-store")             # personal data stays out of caches
         if s.is_production:
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
