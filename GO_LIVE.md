@@ -126,6 +126,8 @@ Then, on your phone:
 - Press **Send me a test**.
 - Import your own Instagram export (**Import from Instagram**).
 
+Your home page with the waitlist is at `https://YOUR_ADDRESS/`. That's the link to put in your X and LinkedIn posts.
+
 ## 6. Email reminders (optional)
 
 Create a free account at [Brevo](https://www.brevo.com) or [Resend](https://resend.com), verify a sender address or domain, and copy its SMTP settings into `deploy/.env`:

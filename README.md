@@ -222,6 +222,15 @@ python scripts/make_secrets.py
 
 Also set `IG_APP_SECRET` from your Meta app, `PUBLIC_BASE_URL=https://your-domain`, and `TRUST_PROXY=1` if the app runs behind your host's proxy (Railway, Render and Fly.io all do), so limits apply per visitor instead of per proxy.
 
+## Home page and waitlist
+
+`/` is the public home page: what Stash is, in the brand's after-dark look (the same one as the launch film), and a waitlist form. It has no JavaScript: the form posts to `/`, and every animation is CSS, switched off for people who ask their device for less motion.
+
+- People leave an email and, optionally, their Instagram username, and see their place in line. Joining twice shows the same place.
+- A confirmation email goes out once, if email is set up. A hidden field drops most bots, and joining is limited to 6 a minute per visitor.
+- **Admin → Waitlist from the home page** lists everyone in order. **Invite** makes a single-use invite link (valid 14 days) and emails it to them. Without email set up, the link shows on the admin page to send by hand.
+- `/og.png` is the image X, LinkedIn and messaging apps show when the link is shared (`app/static/og.png`, 1200×630).
+
 ## How invite-only works
 
 - Admin creates an invite (single-use or N uses, expiry) → link `/i/<code>`.
