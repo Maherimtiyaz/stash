@@ -109,7 +109,7 @@ cd ~/stash && docker compose -f deploy/docker-compose.yml up -d
 
 **Who can use it.** Stash only messages people who DM your own account. Meta treats that as an app for your own business. Check the app's **App Review** page for which access level it needs. While the app is in **development mode**, only people with a role on the app (Admin, Developer or Tester, under **App roles**) can reach it. That's a fine way to run the first private beta with friends. Before opening invites to strangers, switch the app to **Live** and request whatever access App Review lists for `instagram_business_manage_messages`.
 
-**The token expires after about 60 days.** Generate a new one on the same page and replace it in `deploy/.env`. Automatic refresh is on the to-do list.
+**The token renews itself.** An Instagram token lasts 60 days. Stash swaps it for a fresh one every week, so it stays at least 53 days from expiry. The admin page's **Instagram token** card shows how many days are left and when it was last refreshed. If a refresh fails, Stash retries every hour, shows the error on that card, and writes a loud warning to the log once fewer than 10 days are left. The token only needs replacing by hand if it's revoked: for example, if you change the Instagram password or remove the app. In that case, generate a new one on the same page, put it in `deploy/.env` and restart. Stash notices the new value and uses it from then on.
 
 ## 5. First real test
 
