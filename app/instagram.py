@@ -10,6 +10,7 @@ import hmac
 import logging
 import re
 from dataclasses import dataclass, field
+from typing import Callable
 
 import httpx
 
@@ -117,11 +118,14 @@ class DryRunMessenger(Messenger):
 class GraphMessenger(Messenger):
     """Sends via the Instagram API with Instagram Login (graph.instagram.com)."""
 
-    def __init__(self, access_token: str, version: str):
+    def __init__(self, access_token: "str | Callable[[], str]", version: str, client: httpx.Client | None = None):
         self.url = f"https://graph.instagram.com/{version}/me/messages"
-        self.client = httpx.Client(timeout=10, headers={"Authorization": f"Bearer {access_token}"})
+        # A callable is read on every send, so a refreshed token takes effect at once (app/tokens.py).
+        self.token = access_token if callable(access_token) else (lambda: access_token)
+        self.client = client or httpx.Client(timeout=10)
 
     def send_text(self, igsid: str, text: str) -> None:
-        r = self.client.post(self.url, json={"recipient": {"id": igsid}, "message": {"text": text[:1000]}})
+        r = self.client.post(self.url, json={"recipient": {"id": igsid}, "message": {"text": text[:1000]}},
+                             headers={"Authorization": f"Bearer {self.token()}"})
         if r.status_code >= 400:
             raise RuntimeError(f"Send API {r.status_code}: {r.text[:300]}")
