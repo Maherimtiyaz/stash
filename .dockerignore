@@ -12,3 +12,4 @@ frontend/dist
 frontend/test-results
 frontend/e2e
 deploy
+waitlist
