@@ -1,11 +1,18 @@
 # Stash: Postgres, the product, the waitlist, and Caddy (automatic HTTPS) in front.
 # Deploy with deploy/deploy.sh, which rebuilds only the service whose code changed.
 # Needs deploy/postgres.env, deploy/.env (product) and deploy/waitlist.env, from the .example files.
+# Every container's log is capped (3 files of 5 MB), so logs, which include IP addresses, don't pile up
+# (the privacy policy says older lines are overwritten within days).
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "5m", max-file: "3"}
+
 services:
   # One Postgres server with two databases and two login roles (deploy/postgres/init.sh):
   # the product can't read the waitlist's data, and the waitlist can't read the product's.
   postgres:
     image: postgres:16.6
+    logging: *logging
     restart: unless-stopped
     env_file: postgres.env
     volumes:
@@ -22,6 +29,7 @@ services:
   # The product: Instagram bot, web app, reminders. Image built from the repo root (minus waitlist/).
   stash:
     build: ..
+    logging: *logging
     restart: unless-stopped
     env_file: .env
     depends_on:
@@ -32,6 +40,7 @@ services:
   # The public home page and email waitlist. Its own image (waitlist/ only), settings and database.
   waitlist:
     build: ../waitlist
+    logging: *logging
     restart: unless-stopped
     env_file: waitlist.env
     depends_on:
@@ -41,6 +50,7 @@ services:
 
   caddy:
     image: caddy:2.8.4
+    logging: *logging
     restart: unless-stopped
     depends_on: [stash, waitlist]
     ports:

@@ -62,6 +62,13 @@ APP_CSP = (
 )
 
 
+# The legal pages have no scripts at all: inline styles and Google Fonts only.
+LEGAL_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+    "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
+
+
 def install(app: FastAPI, s: Settings) -> None:
     limiter = RateLimiter()
     app.state.limiter = limiter
@@ -90,6 +97,8 @@ def install(app: FastAPI, s: Settings) -> None:
         h.setdefault("Referrer-Policy", "no-referrer")          # sign-in links never leak to other sites
         h.setdefault("X-Frame-Options", "DENY")
         h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if path in ("/privacy", "/terms", "/data-deletion"):
+            h.setdefault("Content-Security-Policy", LEGAL_CSP)
         if path == "/app" or path.startswith("/app/"):
             h.setdefault("Content-Security-Policy", APP_CSP)
         if path.startswith("/api/") or path in ("/welcome", "/library"):
@@ -115,6 +124,8 @@ def secret_problems(s: Settings) -> list[str]:
         p.append("IG_VERIFY_TOKEN must be at least 16 random characters")
     if s.database_url == Settings.database_url:
         p.append("DATABASE_URL must be set (postgresql://stash:PASSWORD@postgres:5432/stash; make_secrets.py prints it)")
+    if not s.contact_email or "@" not in s.contact_email:
+        p.append("CONTACT_EMAIL must be set: the privacy policy and deletion page give it for requests")
     if not s.public_base_url.startswith("https://"):
         p.append("PUBLIC_BASE_URL must start with https://")
     return p

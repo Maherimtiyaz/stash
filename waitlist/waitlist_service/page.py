@@ -208,7 +208,7 @@ def landing_page(ig_username: str, joined: dict | None = None, error: str = "", 
   <label class='field'><span>Instagram username (optional, so we know it's you when you DM @{ig})</span>
     <input name='handle' maxlength='31' autocomplete='off' autocapitalize='none' spellcheck='false' placeholder='@yourname' value='{escape(handle)}'></label>
   <label class='hp' aria-hidden='true'>Leave this empty<input name='website' tabindex='-1' autocomplete='off'></label>
-  <p class='fine'>Invite-only while we test. One email when it's your turn, nothing else.</p>
+  <p class='fine'>Invite-only while we test. One email when it's your turn, nothing else. <a href='/privacy' style='color:inherit'>Privacy</a></p>
 </form>"""
 
     wheel = "".join(cover(k, i) for i, k in enumerate(WHEEL))
@@ -291,7 +291,7 @@ def landing_page(ig_username: str, joined: dict | None = None, error: str = "", 
 
 <footer>
   <span class='wordmark'>stash{STAR}</span>
-  <span>Not affiliated with Instagram or Meta. We only use your email to send your invite.</span>
+  <span>Not affiliated with Instagram or Meta. We only use your email to send your invite. <a href='/privacy'>Privacy</a> · <a href='/terms'>Terms</a></span>
 </footer>
 </div>
 </body></html>"""
