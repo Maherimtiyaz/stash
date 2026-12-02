@@ -41,7 +41,7 @@ class Bot:
         self.default_tz = default_tz
 
     def reply(self, c, igsid: str, text: str) -> None:
-        c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (?,?,?)", (igsid, text, now()))
+        c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (%s,%s,%s)", (igsid, text, now()))
 
     def library_url(self, user_id: int) -> str:
         """Web app: a single-use sign-in link (24 h). Fallback page: a signed 7-day link."""
@@ -55,16 +55,16 @@ class Bot:
             return "ignored"
         with self.db.tx() as c:
             # Meta retries deliveries; handle each message ID once.
-            if c.execute("SELECT 1 FROM seen_messages WHERE mid = ?", (msg.mid,)).fetchone():
+            if c.execute("SELECT 1 FROM seen_messages WHERE mid = %s", (msg.mid,)).fetchone():
                 return "duplicate-delivery"
-            c.execute("INSERT INTO seen_messages(mid, seen_at) VALUES (?,?)", (msg.mid, now()))
+            c.execute("INSERT INTO seen_messages(mid, seen_at) VALUES (%s,%s)", (msg.mid, now()))
 
         user = self.access.user_for_igsid(msg.sender)
         if user is None:
             return self._handle_stranger(msg)
         # Instagram lets the bot message this person for 24 hours after this (used for reminders).
         with self.db.tx() as c:
-            c.execute("UPDATE ig_accounts SET last_message_at = ? WHERE igsid = ?", (now(), msg.sender))
+            c.execute("UPDATE ig_accounts SET last_message_at = %s WHERE igsid = %s", (now(), msg.sender))
         if user["status"] != "active":
             with self.db.tx() as c:
                 self.reply(c, msg.sender, "Your Stash access is turned off. Reach out to the person who invited you.")
@@ -82,7 +82,7 @@ class Bot:
                     self.reply(c, msg.sender, reason)
                     return "link-failed"
                 if msg.text.strip().upper() == "WAITLIST":
-                    c.execute("INSERT OR IGNORE INTO waitlist(igsid, created_at) VALUES (?,?)", (msg.sender, now()))
+                    c.execute("INSERT INTO waitlist(igsid, created_at) VALUES (%s,%s) ON CONFLICT (igsid) DO NOTHING", (msg.sender, now()))
                     self.reply(c, msg.sender, "You're on the waitlist. We'll message you here when a spot opens.")
                     return "waitlisted"
                 # Reels from strangers are not stored.
@@ -116,16 +116,16 @@ class Bot:
         with self.db.tx() as c:
             new_ids, dupes = [], []
             for s in msg.shares:
-                existing = c.execute("SELECT id, category FROM saves WHERE user_id = ? AND item_key = ?",
+                existing = c.execute("SELECT id, category FROM saves WHERE user_id = %s AND item_key = %s",
                                      (user["id"], s.item_key)).fetchone()
                 if existing:
                     dupes.append(existing)
                     continue
                 cur = c.execute(
-                    "INSERT INTO saves(user_id, mid, kind, item_key, url, caption, created_at) VALUES (?,?,?,?,?,?,?)",
+                    "INSERT INTO saves(user_id, mid, kind, item_key, url, caption, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                     (user["id"], msg.mid, s.kind, s.item_key, s.url, s.caption, stamp),
                 )
-                new_ids.append(cur.lastrowid)
+                new_ids.append(cur.fetchone()[0])
             # Commands apply to the new saves, and also to ones already saved (e.g. re-sent with #pile).
             parts = apply(c, user["id"], new_ids + [d["id"] for d in dupes], cmds, tz, stamp)
             hint = problem_hint(cmds)
@@ -147,7 +147,7 @@ class Bot:
             return self._find(user, msg, cmds.find)
 
         with self.db.connect() as c:
-            latest = c.execute("SELECT id, caption, created_at FROM saves WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+            latest = c.execute("SELECT id, caption, created_at FROM saves WHERE user_id = %s ORDER BY id DESC LIMIT 1",
                                (user["id"],)).fetchone()
         age = datetime.now(timezone.utc) - datetime.fromisoformat(latest["created_at"]) if latest else None
         only_text = cmds.note and not any([cmds.pile, cmds.shelf, cmds.remind_at, cmds.plan_day, cmds.progress, cmds.problems])

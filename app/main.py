@@ -36,7 +36,7 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
                            + "\nRun: python scripts/make_secrets.py")
     for p in problems:
         log.warning("Not safe for a live server: %s", p)
-    db = Database(s.db_path)
+    db = Database(s.database_url)
     access = Access(db, s.secret_key, s.link_code_minutes)
     library = Library(db, default_tz=s.default_timezone)
     dist = Path(s.frontend_dist) if s.frontend_dist else None
@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
         log.info("Stash started (dry_run=%s)", s.dry_run)
         yield
         worker.stop()
+        db.close()
 
     app = FastAPI(title="Stash DM backend", lifespan=lifespan)
     app.state.settings, app.state.db, app.state.access = s, db, access
@@ -148,7 +149,7 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
             return RedirectResponse(f"/app/?t={access.create_login_link(user['id'])}", status_code=302)
         with db.connect() as c:
             saves = [dict(r) for r in c.execute(
-                "SELECT * FROM saves WHERE user_id = ? ORDER BY created_at DESC", (user["id"],))]
+                "SELECT * FROM saves WHERE user_id = %s ORDER BY created_at DESC", (user["id"],))]
         return pages.library_page(user["name"], saves)
 
     # ------------------------------------------------------------------ admin
@@ -205,11 +206,11 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
     def invite_from_waitlist(igsid: str):
         inv = access.create_invite("waitlist", 1, 14)
         with db.tx() as c:
-            if not c.execute("SELECT 1 FROM waitlist WHERE igsid = ?", (igsid,)).fetchone():
+            if not c.execute("SELECT 1 FROM waitlist WHERE igsid = %s", (igsid,)).fetchone():
                 raise HTTPException(404, "not on waitlist")
-            c.execute("UPDATE waitlist SET invited = 1 WHERE igsid = ?", (igsid,))
+            c.execute("UPDATE waitlist SET invited = 1 WHERE igsid = %s", (igsid,))
             # Instagram only allows replies within 24h of the person's last message.
-            c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (?,?,?)",
+            c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (%s,%s,%s)",
                       (igsid, f"A spot opened up! Your Stash invite: {s.public_base_url}/i/{inv['code']}", now()))
         return with_url(inv)
 

@@ -113,6 +113,8 @@ def secret_problems(s: Settings) -> list[str]:
         p.append("IG_APP_SECRET must be your Meta app secret")
     if not s.verify_token or len(s.verify_token) < 16:
         p.append("IG_VERIFY_TOKEN must be at least 16 random characters")
+    if s.database_url == Settings.database_url:
+        p.append("DATABASE_URL must be set (postgresql://stash:PASSWORD@postgres:5432/stash; make_secrets.py prints it)")
     if not s.public_base_url.startswith("https://"):
         p.append("PUBLIC_BASE_URL must start with https://")
     return p

@@ -35,7 +35,7 @@ def build_router(access: Access, library: Library, reminders: Reminders) -> APIR
         tz = x_timezone.strip()[:64]
         if tz and tz != user.get("timezone") and valid_tz(tz):
             with access.db.tx() as c:
-                c.execute("UPDATE users SET timezone = ? WHERE id = ?", (tz, user["id"]))
+                c.execute("UPDATE users SET timezone = %s WHERE id = %s", (tz, user["id"]))
             user["timezone"] = tz
         return user
 
@@ -77,7 +77,7 @@ def build_router(access: Access, library: Library, reminders: Reminders) -> APIR
             except Exception:  # noqa: BLE001 - unknown or malformed zone name
                 raise HTTPException(400, "That isn't a time zone name like Asia/Kolkata.")
             with access.db.tx() as c:
-                c.execute("UPDATE users SET timezone = ? WHERE id = ?", (name, user["id"]))
+                c.execute("UPDATE users SET timezone = %s WHERE id = %s", (name, user["id"]))
             out["timezone"] = name
         if "email" in body:
             try:
