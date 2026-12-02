@@ -13,6 +13,7 @@ from datetime import date
 from .categories import UNSORTED, guess
 from .commands import day_label, shelf_label, tz_for, when_label
 from .reminders import parse_when as parse_when_utc
+from . import account
 from .db import Database, now
 from .instagram import Messenger
 
@@ -33,6 +34,7 @@ class Worker:
         self.default_tz = default_tz
         self.max_attempts = max_send_attempts
         self._stop = threading.Event()
+        self._next_housekeeping = 0.0
         self._thread: threading.Thread | None = None
 
     def process_saves(self, limit: int = 20) -> int:
@@ -98,7 +100,19 @@ class Worker:
                 )
         return sent
 
+    def housekeeping(self) -> None:
+        """Once a day: delete old message IDs and sent replies, as the privacy policy says."""
+        if time.monotonic() < self._next_housekeeping:
+            return
+        self._next_housekeeping = time.monotonic() + 24 * 3600
+        try:
+            if n := account.purge_old(self.db):
+                log.info("housekeeping: deleted %d old message records", n)
+        except Exception:
+            log.exception("housekeeping failed")
+
     def tick(self) -> None:
+        self.housekeeping()
         if self.token_keeper:
             try:
                 self.token_keeper.maybe_refresh()
