@@ -13,7 +13,7 @@ from app.instagram import DryRunMessenger  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.pg import fresh_db  # noqa: E402
 
-STRONG = dict(secret_key="k" * 40, admin_token="a" * 30, app_secret="meta-app-secret", verify_token="v" * 20,
+STRONG = dict(contact_email="privacy@stash.example", secret_key="k" * 40, admin_token="a" * 30, app_secret="meta-app-secret", verify_token="v" * 20,
               public_base_url="https://stash.example")
 
 
@@ -90,7 +90,8 @@ def test_make_secrets_prints_strong_values():
     out = subprocess.run([sys.executable, str(ROOT / "scripts/make_secrets.py")], capture_output=True, text=True).stdout
     values = dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith("#"))
     s = Settings(secret_key=values["SECRET_KEY"], admin_token=values["ADMIN_TOKEN"], verify_token=values["IG_VERIFY_TOKEN"],
-                 app_secret="x-meta", public_base_url="https://stash.example", database_url=values["DATABASE_URL"])
+                 app_secret="x-meta", public_base_url="https://stash.example", database_url=values["DATABASE_URL"],
+                 contact_email="privacy@stash.example")
     from app.security import secret_problems
     assert secret_problems(s) == [] and values["APP_ENV"] == "production"
     # Each database role gets its own password, and each service's URL uses its own role and database.
