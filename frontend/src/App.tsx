@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, api, setToken, signInOnLoad, signInWithLink, signOut } from "./api";
 import { ImportPanel } from "./components/ImportPanel";
+import { AccountPanel } from "./components/AccountPanel";
 import { RemindersPanel } from "./components/RemindersPanel";
 import { Viewer } from "./components/Viewer";
 import { Icon, Spinner, type IconName } from "./components/ui";
@@ -58,7 +59,7 @@ export function App() {
 }
 
 function Shell() {
-  const { toastMsg, closeSave, openSave, setRemindersOpen } = useApp();
+  const { toastMsg, closeSave, openSave, setRemindersOpen, setAccountOpen } = useApp();
   // Reminder links end in ?open=<save id>: open that save, then tidy the address bar.
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -87,6 +88,7 @@ function Shell() {
       <header className="topbar">
         <span className="wordmark">stash<i>✦</i></span>
         <button className="topbar-btn" onClick={() => setRemindersOpen(true)} aria-label="Reminders"><Icon name="bell" size={18} /><span>Reminders</span></button>
+        <button className="topbar-btn" onClick={() => setAccountOpen(true)} aria-label="Account"><Icon name="user" size={18} /><span>Account</span></button>
         <button className="signout" onClick={() => signOut().finally(() => window.location.replace(window.location.pathname))}>Sign out</button>
       </header>
       <main className="main" id="main">
@@ -105,6 +107,7 @@ function Shell() {
       <Viewer />
       <RemindersPanel />
       <ImportPanel />
+      <AccountPanel />
       {toastMsg && <div className="toast" role="status" key={toastMsg}>{toastMsg}</div>}
     </div>
   );
