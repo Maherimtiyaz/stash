@@ -11,12 +11,13 @@ from app.instagram import DryRunMessenger  # noqa: E402
 from app.main import create_app  # noqa: E402
 from scripts.simulate import build  # noqa: E402
 from tests.test_flow import ALICE, onboard, send  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 
 @pytest.fixture
 def api(tmp_path):
     s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz",
-                 db_path=str(tmp_path / "t.db"), worker_enabled=False, public_base_url="http://test")
+                 database_url=fresh_db(), worker_enabled=False, public_base_url="http://test")
     app = create_app(s, DryRunMessenger())
     with TestClient(app) as client:
         _, token = onboard(client, app)
@@ -130,7 +131,7 @@ def test_home_and_delete(api):
     n = datetime.now(timezone.utc)
     last_year = n.replace(year=n.year - 1, day=28 if (n.month, n.day) == (2, 29) else n.day)
     with app.state.db.tx() as c:  # pretend one save is from exactly a year ago
-        c.execute("UPDATE saves SET created_at = ? WHERE id = (SELECT MIN(id) FROM saves)",
+        c.execute("UPDATE saves SET created_at = %s WHERE id = (SELECT MIN(id) FROM saves)",
                   (last_year.isoformat(timespec="seconds"),))
     h = client.get("/api/v1/home").json()
     assert h["counts"] == {"total": 3, "todo": 3, "done": 0}
@@ -188,7 +189,7 @@ def test_expired_link_and_turned_off_member(api):
     uid = client.get("/api/v1/me").json()["id"]
     stale = access.create_login_link(uid)
     with app.state.db.tx() as c:
-        c.execute("UPDATE login_links SET expires_at = '2000-01-01T00:00:00+00:00' WHERE token_hash = ?", (access._hash(stale),))
+        c.execute("UPDATE login_links SET expires_at = '2000-01-01T00:00:00+00:00' WHERE token_hash = %s", (access._hash(stale),))
     assert client.post("/api/v1/session", json={"link": stale}, headers={"Authorization": ""}).status_code == 401
     access.set_user_status(uid, "revoked")   # admin turns the member off → existing sessions end
     assert client.get("/api/v1/me").status_code == 401
@@ -207,7 +208,7 @@ def test_bot_and_library_page_hand_out_single_use_links(tmp_path):
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<!doctype html><title>Stash</title>")
-    s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", db_path=str(tmp_path / "t.db"),
+    s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", database_url=fresh_db(),
                  worker_enabled=False, public_base_url="http://test", frontend_dist=str(dist))
     m = DryRunMessenger()
     app = create_app(s, m)

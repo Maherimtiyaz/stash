@@ -11,13 +11,14 @@ sys.path.insert(0, str(ROOT))
 from app.config import Settings  # noqa: E402
 from app.instagram import DryRunMessenger  # noqa: E402
 from app.main import create_app  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 STRONG = dict(secret_key="k" * 40, admin_token="a" * 30, app_secret="meta-app-secret", verify_token="v" * 20,
               public_base_url="https://stash.example")
 
 
 def make(tmp_path, **kw):
-    s = Settings(db_path=str(tmp_path / "t.db"), worker_enabled=False, **{**STRONG, **kw})
+    s = Settings(database_url=fresh_db(), worker_enabled=False, **{**STRONG, **kw})
     return create_app(s, DryRunMessenger())
 
 
@@ -89,9 +90,13 @@ def test_make_secrets_prints_strong_values():
     out = subprocess.run([sys.executable, str(ROOT / "scripts/make_secrets.py")], capture_output=True, text=True).stdout
     values = dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith("#"))
     s = Settings(secret_key=values["SECRET_KEY"], admin_token=values["ADMIN_TOKEN"], verify_token=values["IG_VERIFY_TOKEN"],
-                 app_secret="x-meta", public_base_url="https://stash.example")
+                 app_secret="x-meta", public_base_url="https://stash.example", database_url=values["DATABASE_URL"])
     from app.security import secret_problems
     assert secret_problems(s) == [] and values["APP_ENV"] == "production"
+    # Each database role gets its own password, and each service's URL uses its own role and database.
+    assert values["STASH_DB_PASSWORD"] != values["WAITLIST_DB_PASSWORD"] and len(values["POSTGRES_PASSWORD"]) >= 24
+    assert values["DATABASE_URL"] == f"postgresql://stash:{values['STASH_DB_PASSWORD']}@postgres:5432/stash"
+    assert values["WAITLIST_DATABASE_URL"] == f"postgresql://waitlist:{values['WAITLIST_DB_PASSWORD']}@postgres:5432/stash_waitlist"
     # The VAPID pair works for real Web Push signing.
     from py_vapid import Vapid02
     assert Vapid02.from_string(values["VAPID_PRIVATE_KEY"]).public_key is not None

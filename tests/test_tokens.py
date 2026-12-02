@@ -12,6 +12,7 @@ from app.main import create_app
 from app.tokens import REFRESH_URL, TokenKeeper
 from app.worker import Worker
 from fastapi.testclient import TestClient
+from tests.pg import fresh_db  # noqa: E402
 
 
 class Clock:
@@ -47,7 +48,7 @@ class FakeInstagram:
 
 @pytest.fixture
 def setup(tmp_path):
-    db, clock, ig = Database(str(tmp_path / "t.db")), Clock(), FakeInstagram()
+    db, clock, ig = Database(fresh_db()), Clock(), FakeInstagram()
     return db, clock, ig
 
 
@@ -139,7 +140,7 @@ def test_worker_tick_checks_at_most_once_a_minute(setup):
 
 def test_admin_shows_status_without_the_token(tmp_path):
     s = Settings(app_secret="x" * 20, verify_token="v" * 20, admin_token="a" * 30, secret_key="s" * 40,
-                 db_path=str(tmp_path / "a.db"), worker_enabled=False, access_token="secret-live-token",
+                 database_url=fresh_db(), worker_enabled=False, access_token="secret-live-token",
                  public_base_url="https://stash.example")
     c = TestClient(create_app(s))
     r = c.get("/api/admin/instagram-token", headers={"Authorization": "Bearer " + "a" * 30})

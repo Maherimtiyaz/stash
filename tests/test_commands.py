@@ -14,6 +14,7 @@ from app.main import create_app  # noqa: E402
 from scripts.simulate import build  # noqa: E402
 from tests.test_api import session_for  # noqa: E402
 from tests.test_flow import ALICE, drain, onboard, send  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 IST = ZoneInfo("Asia/Kolkata")
 NOW = datetime(2026, 11, 25, 14, 30, tzinfo=IST)   # Wednesday 2:30 pm in India
@@ -80,7 +81,7 @@ def test_things_that_are_not_commands():
 # ---------------------------------------------------------------- through the bot
 @pytest.fixture
 def chat(tmp_path):
-    s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", db_path=str(tmp_path / "t.db"),
+    s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", database_url=fresh_db(),
                  worker_enabled=False, public_base_url="http://test", default_timezone="Asia/Kolkata")
     m = DryRunMessenger()
     app = create_app(s, m)
@@ -155,7 +156,7 @@ def test_comment_typed_with_the_reel_becomes_a_note(chat):
 def test_chatting_later_gets_help_not_a_note(chat):
     chat.say(reel="Lemon pasta #recipe")
     with chat.app.state.db.tx() as c:
-        c.execute("UPDATE saves SET created_at = ?", ((datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),))
+        c.execute("UPDATE saves SET created_at = %s", ((datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),))
     outcome, replies = chat.say("hello there")
     assert outcome == "help" and "#goa-trip" in replies[0] and chat.saves()[0]["note"] == ""
 

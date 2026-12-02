@@ -13,6 +13,7 @@ from app.config import Settings  # noqa: E402
 from app.instagram import DryRunMessenger, parse_webhook  # noqa: E402
 from app.main import create_app  # noqa: E402
 from scripts.simulate import build  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 SECRET = "test-app-secret"
 ADMIN = {"Authorization": "Bearer admin-xyz"}
@@ -22,7 +23,7 @@ ALICE = "1790000000000001"
 @pytest.fixture
 def env(tmp_path):
     s = Settings(app_secret=SECRET, verify_token="vt", admin_token="admin-xyz",
-                 db_path=str(tmp_path / "t.db"), worker_enabled=False, public_base_url="http://test")
+                 database_url=fresh_db(), worker_enabled=False, public_base_url="http://test")
     messenger = DryRunMessenger()
     app = create_app(s, messenger)
     with TestClient(app) as client:

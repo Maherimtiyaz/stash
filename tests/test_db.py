@@ -1,29 +1,68 @@
-import sys
-from pathlib import Path
+"""The Postgres layer: migrations, rows, and write transactions."""
+import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pytest
 
-
-def test_existing_database_is_migrated(tmp_path):
-    import sqlite3
-    from app.db import Database
-    path = tmp_path / "old.db"
-    con = sqlite3.connect(path)
-    con.execute("CREATE TABLE saves (id INTEGER PRIMARY KEY, user_id INTEGER, mid TEXT, kind TEXT, item_key TEXT,"
-                " url TEXT, caption TEXT, category TEXT, tags TEXT, status TEXT, created_at TEXT, processed_at TEXT)")
-    con.commit(); con.close()
-    Database(str(path))
-    cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(saves)")}
-    assert {"progress", "note", "board_id", "plan_day", "remind_at", "reviewed_at", "creator"} <= cols
+from app.db import Database, migration_files
+from tests.pg import fresh_db
 
 
-def test_old_coding_shelf_renamed(tmp_path):
-    import sqlite3
-    from app.db import Database
-    path = str(tmp_path / "x.db")
-    Database(path)
-    con = sqlite3.connect(path)
-    con.execute("INSERT INTO saves(user_id, mid, kind, item_key, category, created_at) VALUES (1,'m','reel','k','Coding','2026-01-01')")
-    con.commit(); con.close()
-    Database(path)
-    assert sqlite3.connect(path).execute("SELECT category FROM saves").fetchone()[0] == "Tech"
+def test_migrations_are_recorded_and_not_rerun():
+    db = Database(fresh_db())          # a copy of the migrated template
+    with db.connect() as c:
+        done = [r["version"] for r in c.execute("SELECT version FROM schema_migrations ORDER BY version")]
+    assert done == [v for v, _, _ in migration_files()] and done[0] == 1
+    assert db.migrate() == []          # nothing left to apply
+
+
+def test_rows_read_by_name_position_and_as_dict():
+    db = Database(fresh_db())
+    with db.tx() as c:
+        c.execute("INSERT INTO invites(code, note, created_at) VALUES ('ABC', 'hi', 'now')")
+    with db.connect() as c:
+        r = c.execute("SELECT code, note FROM invites").fetchone()
+    assert r["code"] == r[0] == "ABC" and dict(r) == {"code": "ABC", "note": "hi"} and r.get("nope", 1) == 1
+
+
+def test_a_failed_transaction_leaves_nothing_behind():
+    db = Database(fresh_db())
+    with pytest.raises(RuntimeError):
+        with db.tx() as c:
+            c.execute("INSERT INTO invites(code, created_at) VALUES ('X1', 'now')")
+            raise RuntimeError("boom")
+    with db.connect() as c:
+        assert c.execute("SELECT count(*) FROM invites").fetchone()[0] == 0
+
+
+def test_write_transactions_run_one_at_a_time():
+    """Two check-then-write transactions racing for the last use of an invite: only one may win."""
+    db = Database(fresh_db(), max_size=4)
+    with db.tx() as c:
+        c.execute("INSERT INTO invites(code, max_uses, created_at) VALUES ('LAST', 1, 'now')")
+    wins, start = [], threading.Barrier(2)
+
+    def redeem():
+        start.wait()
+        with db.tx() as c:
+            uses, cap = c.execute("SELECT uses, max_uses FROM invites WHERE code = 'LAST'").fetchone()
+            if uses < cap:
+                threading.Event().wait(0.05)        # widen the window a race would need
+                c.execute("UPDATE invites SET uses = uses + 1 WHERE code = 'LAST'")
+                wins.append(1)
+
+    ts = [threading.Thread(target=redeem) for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(wins) == 1
+
+
+def test_pile_names_are_unique_ignoring_case():
+    import psycopg
+    db = Database(fresh_db())
+    with db.tx() as c:
+        c.execute("INSERT INTO invites(code, created_at) VALUES ('I', 'now')")
+        uid = c.execute("INSERT INTO users(name, invite_code, created_at) VALUES ('a', 'I', 'now') RETURNING id").fetchone()[0]
+        c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (%s, 'Goa trip', 'now')", (uid,))
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        with db.tx() as c:
+            c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (%s, 'GOA TRIP', 'now')", (uid,))
