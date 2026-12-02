@@ -1,10 +1,13 @@
 name: Tests
 
-# Every pull request (whatever branch it targets), every push to main, or by hand from the Actions tab.
+# The product's tests. Every pull request and push to main, except changes only to the
+# waitlist service (it has its own workflow, waitlist.yml) or to docs. Or by hand from the Actions tab.
 on:
   pull_request:
+    paths-ignore: ["waitlist/**", ".github/workflows/waitlist.yml", "**/*.md"]
   push:
     branches: [main]
+    paths-ignore: ["waitlist/**", ".github/workflows/waitlist.yml", "**/*.md"]
   workflow_dispatch:
 
 permissions:

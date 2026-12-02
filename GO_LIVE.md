@@ -72,17 +72,32 @@ Open the file with `nano deploy/.env` and fill it in:
 
 Save with Ctrl+O, Enter, then exit with Ctrl+X.
 
-Start it:
+**The waitlist's settings** go in a separate file, `deploy/waitlist.env`. Every name in it starts with `WAITLIST_`:
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d --build
+cp deploy/waitlist.env.example deploy/waitlist.env && python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Open it with `nano deploy/waitlist.env` and fill it in:
+
+- `WAITLIST_PUBLIC_URL`: the same `https://` address as `PUBLIC_BASE_URL`.
+- `WAITLIST_ADMIN_TOKEN`: the value that command printed. It's your login for the waitlist admin page, separate from the product's.
+- `WAITLIST_CORE_ADMIN_TOKEN`: the product's `ADMIN_TOKEN`, so **Invite** can ask the product for invite links.
+- `WAITLIST_IG_USERNAME`: the same handle as `IG_USERNAME`.
+
+Start everything:
+
+```bash
+sh deploy/deploy.sh
 ```
 
 The first build takes a few minutes. Then open `https://YOUR_ADDRESS/healthz` in a browser. It should show `{"ok":true,"dry_run":true}` with a padlock. `dry_run` means replies are only logged until step 4 adds the token.
 
-If it doesn't load, run `docker compose -f deploy/docker-compose.yml logs --tail 50`. A "Refusing to start in production" message lists exactly which value in `deploy/.env` to fix.
+`https://YOUR_ADDRESS/` should show the home page with the waitlist form.
 
-**Nightly backups** of the database, kept for 14 days:
+If something doesn't load, run `docker compose -f deploy/docker-compose.yml logs --tail 50`. A "refusing to start in production" message lists exactly which value to fix, in `deploy/.env` (product) or `deploy/waitlist.env` (waitlist).
+
+**Nightly backups** of both databases (the product's and the waitlist's, which are separate files), kept for 14 days:
 
 ```bash
 (crontab -l 2>/dev/null; echo "17 3 * * * $HOME/stash/deploy/backup.sh >> $HOME/stash-backup.log 2>&1") | crontab -
@@ -99,10 +114,10 @@ Back on the app's **API setup with Instagram login** page:
    - Callback URL: `https://YOUR_ADDRESS/webhooks/instagram`
    - Verify token: your `IG_VERIFY_TOKEN` from `deploy/.env`
    - Click **Verify and save**, then subscribe to the **messages** field.
-3. On the server, put the token in `deploy/.env` (`IG_ACCESS_TOKEN=…`) and restart:
+3. On the server, put the token in `deploy/.env` (`IG_ACCESS_TOKEN=…`) and restart the product:
 
 ```bash
-cd ~/stash && docker compose -f deploy/docker-compose.yml up -d
+cd ~/stash && sh deploy/deploy.sh product
 ```
 
 `/healthz` now shows `"dry_run":false`.
@@ -136,12 +151,21 @@ Create a free account at [Brevo](https://www.brevo.com) or [Resend](https://rese
 - `SMTP_PASSWORD`
 - `MAIL_FROM`
 
-Restart with the same `up -d` command. Then **Send me a test** in the app.
+Restart with `sh deploy/deploy.sh product`. Then **Send me a test** in the app. The waitlist's emails use their own `WAITLIST_SMTP_*` settings in `deploy/waitlist.env`, which can be the same provider. Restart it with `sh deploy/deploy.sh waitlist`.
 
 ## Updating later
 
 ```bash
-cd ~/stash && git pull && docker compose -f deploy/docker-compose.yml up -d --build
+cd ~/stash && sh deploy/deploy.sh
 ```
 
-The database is on a Docker volume, so updates and restarts keep everyone's saves.
+It pulls the latest `main` and rebuilds only what changed since the last deploy:
+
+- A change in `waitlist/` rebuilds the waitlist only, and the product keeps running untouched.
+- A product change rebuilds the product only.
+- Docs, tests and CI changes rebuild nothing.
+- A change to the routes in `deploy/Caddyfile` reloads Caddy.
+
+To force one service, run `sh deploy/deploy.sh waitlist`, `product` or `all`. After editing `deploy/.env` or `deploy/waitlist.env`, run `sh deploy/deploy.sh product` or `waitlist` to restart that service with the new settings. Use `all` after changing `deploy/docker-compose.yml` itself.
+
+Both databases live on Docker volumes, so updates and restarts keep everyone's saves and the waitlist.

@@ -222,6 +222,10 @@ python scripts/make_secrets.py
 
 Also set `IG_APP_SECRET` from your Meta app, `PUBLIC_BASE_URL=https://your-domain`, and `TRUST_PROXY=1` if the app runs behind your host's proxy (Railway, Render and Fly.io all do), so limits apply per visitor instead of per proxy.
 
+## Home page and waitlist
+
+The public home page (`/`) and its email waitlist are a **separate service** in [`waitlist/`](waitlist/README.md). It has its own code, `WAITLIST_*` settings, database, Docker image, tests and CI. Caddy sends it `/`, `/og.png` and `/waitlist/*`, and everything else comes here. It reaches the product only through the admin API, to create invites. `deploy/deploy.sh` rebuilds only the service whose code changed.
+
 ## How invite-only works
 
 - Admin creates an invite (single-use or N uses, expiry) → link `/i/<code>`.
