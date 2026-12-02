@@ -57,33 +57,35 @@ git clone git@github.com:Maherimtiyaz/stash.git ~/stash && cd ~/stash && sh depl
 
 Log out (`exit`) and SSH in again, so Docker works without `sudo`. Then:
 
-```bash
-cd ~/stash && cp deploy/.env.production.example deploy/.env && python3 scripts/make_secrets.py
-```
-
-Open the file with `nano deploy/.env` and fill it in:
-
-- `STASH_DOMAIN`: your address, e.g. `140-238-1-2.sslip.io`.
-- `PUBLIC_BASE_URL`: the same address with `https://` in front.
-- `SECRET_KEY`, `ADMIN_TOKEN`, `IG_VERIFY_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`: the lines `make_secrets.py` printed. Save the `ADMIN_TOKEN` in your password manager: it's your admin login.
-- `IG_APP_SECRET`: from step 2.
-- `IG_USERNAME`: your handle without the @.
-- `IG_ACCESS_TOKEN`: leave it empty for now.
-
-Save with Ctrl+O, Enter, then exit with Ctrl+X.
-
-**The waitlist's settings** go in a separate file, `deploy/waitlist.env`. Every name in it starts with `WAITLIST_`:
+Make the three settings files from their examples, and generate every password and key at once. The generator runs in a throwaway container, so nothing needs installing:
 
 ```bash
-cp deploy/waitlist.env.example deploy/waitlist.env && python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+cd ~/stash && for f in postgres waitlist; do cp deploy/$f.env.example deploy/$f.env; done && cp deploy/.env.production.example deploy/.env
 ```
 
-Open it with `nano deploy/waitlist.env` and fill it in:
+```bash
+docker run --rm -v "$PWD/scripts:/s:ro" python:3.13-slim sh -c "pip install -q cryptography && python /s/make_secrets.py"
+```
 
-- `WAITLIST_PUBLIC_URL`: the same `https://` address as `PUBLIC_BASE_URL`.
-- `WAITLIST_ADMIN_TOKEN`: the value that command printed. It's your login for the waitlist admin page, separate from the product's.
-- `WAITLIST_CORE_ADMIN_TOKEN`: the product's `ADMIN_TOKEN`, so **Invite** can ask the product for invite links.
-- `WAITLIST_IG_USERNAME`: the same handle as `IG_USERNAME`.
+It prints three groups, one per file. Keep the output open, and save it in your password manager: it's the only copy.
+
+1. **`nano deploy/postgres.env`**: paste the three lines under `---- deploy/postgres.env`. These are the database passwords: one for Postgres itself, one for the product and one for the waitlist.
+2. **`nano deploy/.env`** (the product):
+   - Paste the lines under `---- deploy/.env`: `DATABASE_URL`, `SECRET_KEY`, `ADMIN_TOKEN` (your admin login), `IG_VERIFY_TOKEN`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY` and `APP_ENV`.
+   - `STASH_DOMAIN`: your address, e.g. `140-238-1-2.sslip.io`.
+   - `PUBLIC_BASE_URL`: the same address with `https://` in front.
+   - `IG_APP_SECRET`: from step 2.
+   - `IG_USERNAME`: your handle without the @.
+   - `IG_ACCESS_TOKEN`: leave it empty for now.
+3. **`nano deploy/waitlist.env`** (the waitlist; every name starts with `WAITLIST_`):
+   - Paste `WAITLIST_DATABASE_URL` and `WAITLIST_ADMIN_TOKEN` from the waitlist group. The admin token is your login for the waitlist admin page, separate from the product's.
+   - `WAITLIST_PUBLIC_URL`: the same `https://` address.
+   - `WAITLIST_CORE_ADMIN_TOKEN`: the product's `ADMIN_TOKEN`, so **Invite** can ask the product for invite links.
+   - `WAITLIST_IG_USERNAME`: the same handle as `IG_USERNAME`.
+
+In nano, save with Ctrl+O, Enter, then exit with Ctrl+X.
+
+**The databases.** One PostgreSQL server holds two separate databases: `stash` for the product and `stash_waitlist` for the waitlist. Each has its own login, so neither service can read the other's data. They're created on the first start, and each service sets up its own tables.
 
 Start everything:
 
@@ -95,15 +97,15 @@ The first build takes a few minutes. Then open `https://YOUR_ADDRESS/healthz` in
 
 `https://YOUR_ADDRESS/` should show the home page with the waitlist form.
 
-If something doesn't load, run `docker compose -f deploy/docker-compose.yml logs --tail 50`. A "refusing to start in production" message lists exactly which value to fix, in `deploy/.env` (product) or `deploy/waitlist.env` (waitlist).
+If something doesn't load, run `docker compose -f deploy/docker-compose.yml logs --tail 50`. A "refusing to start in production" message lists exactly which value to fix, in `deploy/.env` (product) or `deploy/waitlist.env` (waitlist). A "password authentication failed" message means a password in a `DATABASE_URL` doesn't match `deploy/postgres.env`.
 
-**Nightly backups** of both databases (the product's and the waitlist's, which are separate files), kept for 14 days:
+**Nightly backups** of both databases (the product's and the waitlist's), as separate dump files, kept for 14 days:
 
 ```bash
 (crontab -l 2>/dev/null; echo "17 3 * * * $HOME/stash/deploy/backup.sh >> $HOME/stash-backup.log 2>&1") | crontab -
 ```
 
-The `backup.sh` script runs `docker compose` from `deploy/`, so it picks up the right compose file by itself.
+The `backup.sh` script runs `docker compose` from `deploy/`, so it picks up the right compose file by itself. Backups land in `~/stash-backups`. To restore one, the command is at the top of `deploy/backup.sh`. Copy that folder off the server now and then, because a backup on the same machine won't survive losing the machine.
 
 ## 4. The Meta app (second half)
 
@@ -168,4 +170,4 @@ It pulls the latest `main` and rebuilds only what changed since the last deploy:
 
 To force one service, run `sh deploy/deploy.sh waitlist`, `product` or `all`. After editing `deploy/.env` or `deploy/waitlist.env`, run `sh deploy/deploy.sh product` or `waitlist` to restart that service with the new settings. Use `all` after changing `deploy/docker-compose.yml` itself.
 
-Both databases live on Docker volumes, so updates and restarts keep everyone's saves and the waitlist.
+The databases live on a Docker volume, so updates and restarts keep everyone's saves and the waitlist. Schema changes are applied automatically when a service starts.

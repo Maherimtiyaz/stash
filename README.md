@@ -13,7 +13,7 @@ Invite-only app for organising saved Instagram reels. People send reels to **@st
 | `app/access.py` | Invites, users, one-time link codes, signed page links |
 | `app/bot.py` | What to do with each DM (link, save, waitlist, help) |
 | `app/worker.py` | Background worker: categorise saves, send queued replies with retries |
-| `app/db.py` | SQLite schema, plus column migrations for existing databases |
+| `app/db.py`, `app/migrations/` | PostgreSQL connection pool, and numbered SQL migrations applied on start-up |
 | `frontend/` | React + TypeScript web app (Vite): `src/views/` one file per tab, `src/components/Viewer.tsx` the save view, `src/components/ui.tsx` the reel card |
 | `scripts/simulate.py` | Send signed fake webhooks to a running server |
 | `scripts/seed_demo.py` | Fill a local database with a demo member and sample saves |
@@ -91,12 +91,28 @@ Build the frontend once (Node 18+), and the FastAPI server serves it at `/app`:
 cd frontend && npm install && npm run build && cd ..
 ```
 
+You need PostgreSQL 16 running locally. With Docker, this starts one:
+
 ```bash
-DB_PATH=demo.db .venv/bin/python scripts/seed_demo.py
+docker run -d --name stash-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16.6
 ```
 
 ```bash
-DB_PATH=demo.db IG_APP_SECRET=demo-secret ADMIN_TOKEN=admin-demo .venv/bin/uvicorn app.main:create_app --factory --port 8000
+docker exec stash-pg createdb -U postgres stash_demo
+```
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@localhost/stash_demo .venv/bin/python scripts/seed_demo.py
+```
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@localhost/stash_demo IG_APP_SECRET=demo-secret ADMIN_TOKEN=admin-demo .venv/bin/uvicorn app.main:create_app --factory --port 8000
+```
+
+Tests create a fresh database per test on the same server. Point them at it with `STASH_TEST_DATABASE_URL`, which defaults to `postgresql://postgres@127.0.0.1:5432/postgres`:
+
+```bash
+STASH_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost/postgres .venv/bin/python -m pytest -q
 ```
 
 Open the link that `seed_demo.py` printed. For frontend work with hot reload, keep the server running and start Vite in another terminal (it proxies `/api` to port 8000):
@@ -238,8 +254,9 @@ The public home page (`/`) and its email waitlist are a **separate service** in 
 ## Known limits of the prototype
 
 - Categories come from keyword rules on the caption. Next step: fetch media, transcribe, and call an LLM in `worker.understand()`.
-- SQLite + an in-process worker thread. For production: Postgres and a separate worker (Celery/RQ/arq) with the same tables.
+- PostgreSQL with an in-process worker thread, and write transactions taken one at a time (an advisory lock), which matches how the code was written for SQLite. Plenty for a private beta. For more traffic, move the check-then-write steps to row locks (`SELECT … FOR UPDATE`) and run the worker as its own process.
+- Times are stored as ISO-8601 UTC text, which sorts and compares correctly. A later migration can move them to `timestamptz`.
 - Rate limits are kept in memory, so they reset on restart and don't add up across several server processes. Use Redis when running more than one.
 - Web Push subscriptions were tested with real encryption against a local endpoint, not yet on a real phone. Do that once the server is online.
-- Search scans a member's saves in Python. Fine for thousands of saves; move to SQLite FTS5 or Postgres full-text search beyond that.
+- Search scans a member's saves in Python. Fine for thousands of saves; move to Postgres full-text search beyond that.
 - Saves have no thumbnails yet; cards use a colour per category until media fetching exists.
