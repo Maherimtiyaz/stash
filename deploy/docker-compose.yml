@@ -1,14 +1,31 @@
-# Stash: the product, the waitlist, and Caddy (automatic HTTPS) in front of both.
+# Stash: Postgres, the product, the waitlist, and Caddy (automatic HTTPS) in front.
 # Deploy with deploy/deploy.sh, which rebuilds only the service whose code changed.
-# Needs deploy/.env (product) and deploy/waitlist.env (waitlist), from the .example files.
+# Needs deploy/postgres.env, deploy/.env (product) and deploy/waitlist.env, from the .example files.
 services:
+  # One Postgres server with two databases and two login roles (deploy/postgres/init.sh):
+  # the product can't read the waitlist's data, and the waitlist can't read the product's.
+  postgres:
+    image: postgres:16.6
+    restart: unless-stopped
+    env_file: postgres.env
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    expose:
+      - "5432"
+
   # The product: Instagram bot, web app, reminders. Image built from the repo root (minus waitlist/).
   stash:
     build: ..
     restart: unless-stopped
     env_file: .env
-    volumes:
-      - stash-data:/data
+    depends_on:
+      postgres: {condition: service_healthy}
     expose:
       - "8000"
 
@@ -17,8 +34,8 @@ services:
     build: ../waitlist
     restart: unless-stopped
     env_file: waitlist.env
-    volumes:
-      - waitlist-data:/data
+    depends_on:
+      postgres: {condition: service_healthy}
     expose:
       - "8100"
 
@@ -37,7 +54,6 @@ services:
       - caddy-config:/config
 
 volumes:
-  stash-data:
-  waitlist-data:
+  pg-data:
   caddy-data:
   caddy-config:

@@ -17,6 +17,7 @@ from app.reminders import DryRunMailer, DryRunPusher, SmtpMailer, WebPusher  # n
 from scripts.simulate import build  # noqa: E402
 from tests.test_api import session_for  # noqa: E402
 from tests.test_flow import ALICE, drain, onboard, send  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 PAST = "2020-01-01T09:00:00+00:00"
 SUB = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
@@ -28,7 +29,7 @@ def r(tmp_path):
     dist.mkdir()
     (dist / "index.html").write_text("<!doctype html>")
     s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", frontend_dist=str(dist),
-                 db_path=str(tmp_path / "t.db"), worker_enabled=False, public_base_url="http://test")
+                 database_url=fresh_db(), worker_enabled=False, public_base_url="http://test")
     m, mail, push = DryRunMessenger(), DryRunMailer(), DryRunPusher()
     app = create_app(s, m, mailer=mail, pusher=push)
     with TestClient(app) as client:
@@ -43,7 +44,7 @@ def r(tmp_path):
 
 def close_dm_window(app):
     with app.state.db.tx() as c:
-        c.execute("UPDATE ig_accounts SET last_message_at = ?", ((datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),))
+        c.execute("UPDATE ig_accounts SET last_message_at = %s", ((datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),))
 
 
 def remind(r, when=PAST):
@@ -52,7 +53,7 @@ def remind(r, when=PAST):
 
 def channel(r):
     with r.app.state.db.connect() as c:
-        return c.execute("SELECT remind_channel FROM saves WHERE id = ?", (r.sid,)).fetchone()[0]
+        return c.execute("SELECT remind_channel FROM saves WHERE id = %s", (r.sid,)).fetchone()[0]
 
 
 def test_dm_inside_the_24h_window(r):

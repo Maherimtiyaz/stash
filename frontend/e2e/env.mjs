@@ -8,8 +8,12 @@ export const PORT = 8765;
 export const BASE = `http://127.0.0.1:${PORT}`;
 export const DATA = join(ROOT, "frontend", "e2e", ".data");
 export const PYTHON = process.env.PYTHON || (existsSync(join(ROOT, ".venv/bin/python")) ? join(ROOT, ".venv/bin/python") : "python");
+// A Postgres server where the tests may create a database (same variable as the backend tests).
+export const ADMIN_DB_URL = process.env.STASH_TEST_DATABASE_URL || "postgresql://postgres@127.0.0.1:5432/postgres";
+const dbUrl = new URL(ADMIN_DB_URL);
+dbUrl.pathname = "/stash_e2e";
 export const ENV = {
-  DB_PATH: join(DATA, "e2e.db"),
+  DATABASE_URL: dbUrl.toString(),
   SECRET_KEY: "e2e-only-secret-key-not-for-real-use-0123",
   IG_APP_SECRET: "e2e-app-secret",
   IG_VERIFY_TOKEN: "e2e-only-verify-token",

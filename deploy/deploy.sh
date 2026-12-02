@@ -42,6 +42,9 @@ case "$target" in
   *) echo "usage: deploy/deploy.sh [auto|product|waitlist|all]" >&2; exit 2 ;;
 esac
 
+# The database first: started on the first deploy, left alone after that.
+$C up -d --no-build --wait postgres
+
 if [ "$product" = yes ]; then
   echo "== product: rebuilding"
   $C up -d --build --no-deps stash

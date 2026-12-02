@@ -225,12 +225,12 @@ def _squash(s: str) -> str:
 
 def pile_id(c, user_id: int, tag: str, created_at: str) -> tuple[int, str, bool]:
     """Find a pile matching the tag (#goatrip, #goa-trip and 'Goa trip' are the same) or make one."""
-    for row in c.execute("SELECT id, name FROM boards WHERE user_id = ?", (user_id,)):
+    for row in c.execute("SELECT id, name FROM boards WHERE user_id = %s", (user_id,)):
         if _squash(row["name"]) == _squash(tag):
             return row["id"], row["name"], False
     name = tag.strip()[:40]
     name = name[:1].upper() + name[1:]
-    bid = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (?,?,?)", (user_id, name, created_at)).lastrowid
+    bid = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (%s,%s,%s) RETURNING id", (user_id, name, created_at)).fetchone()[0]
     return bid, name, True
 
 
@@ -238,31 +238,31 @@ def apply(c, user_id: int, save_ids: list[int], cmds: Commands, tz, stamp: str) 
     """Write the commands onto the saves (inside the caller's transaction). Returns what changed, for the reply."""
     if not save_ids:
         return []
-    marks = ",".join("?" * len(save_ids))
+    marks = ",".join(["%s"] * len(save_ids))
     parts: list[str] = []
 
     def update(sql: str, *args):
-        c.execute(f"UPDATE saves SET {sql} WHERE user_id = ? AND id IN ({marks})", (*args, user_id, *save_ids))
+        c.execute(f"UPDATE saves SET {sql} WHERE user_id = %s AND id IN ({marks})", (*args, user_id, *save_ids))
 
     if cmds.pile:
         bid, name, made = pile_id(c, user_id, cmds.pile, stamp)
-        update("board_id = ?", bid)
+        update("board_id = %s", bid)
         parts.append(f"{'new ' if made else ''}pile “{name}”")
     if cmds.shelf:
-        update("category = ?", cmds.shelf)
+        update("category = %s", cmds.shelf)
         parts.append(f"shelf {shelf_label(cmds.shelf)}")
     if cmds.remind_at:
         utc = cmds.remind_at.astimezone(ZoneInfo("UTC")).isoformat(timespec="seconds")
-        update("remind_at = ?, reminded_at = NULL, remind_channel = NULL", utc)
+        update("remind_at = %s, reminded_at = NULL, remind_channel = NULL", utc)
         parts.append(f"reminder {when_label(cmds.remind_at, tz)}")
     if cmds.plan_day:
-        update("plan_day = ?", cmds.plan_day.isoformat())
+        update("plan_day = %s", cmds.plan_day.isoformat())
         parts.append(f"planned for {day_label(cmds.plan_day)}")
     if cmds.progress:
-        update("progress = ?", cmds.progress)
+        update("progress = %s", cmds.progress)
         parts.append("marked tried ✓" if cmds.progress == "done" else "marked not for me")
     if cmds.note:
-        update("note = CASE WHEN note = '' THEN ? ELSE note || char(10) || ? END", cmds.note, cmds.note)
+        update("note = CASE WHEN note = '' THEN %s ELSE note || chr(10) || %s END", cmds.note, cmds.note)
         parts.append("note saved")
     return parts
 

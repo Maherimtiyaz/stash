@@ -1,189 +1,110 @@
-import sqlite3
+"""PostgreSQL access for the product.
+
+- A small connection pool (psycopg 3) shared by web requests and the worker thread.
+- Rows behave like the old sqlite3.Row: by name (row["email"]), by position (row[0]),
+  and dict(row).
+- The schema lives in app/migrations/NNN_name.sql, applied in order on start-up and
+  recorded in schema_migrations. Add a new numbered file to change it; never edit an
+  applied one.
+- Write transactions (tx()) run one at a time across all processes, via a Postgres
+  advisory lock. That keeps the check-then-write steps in the code (redeeming an
+  invite, using a sign-in link once) exactly as safe as they were, and is far below
+  the write rate a private beta needs. Reads (connect()) run in parallel.
+"""
+import logging
+import re
+import weakref
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS invites (
-    code        TEXT PRIMARY KEY,
-    note        TEXT NOT NULL DEFAULT '',
-    max_uses    INTEGER NOT NULL DEFAULT 1,
-    uses        INTEGER NOT NULL DEFAULT 0,
-    expires_at  TEXT,
-    revoked     INTEGER NOT NULL DEFAULT 0,
-    created_at  TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS users (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    name        TEXT NOT NULL,
-    email       TEXT NOT NULL DEFAULT '',
-    invite_code TEXT NOT NULL REFERENCES invites(code),
-    status      TEXT NOT NULL DEFAULT 'active',   -- active | revoked
-    created_at  TEXT NOT NULL
-);
--- One-time code the user DMs to @stash to prove which Instagram account is theirs.
-CREATE TABLE IF NOT EXISTS link_codes (
-    code        TEXT PRIMARY KEY,
-    user_id     INTEGER NOT NULL REFERENCES users(id),
-    expires_at  TEXT NOT NULL,
-    used_at     TEXT
-);
--- Instagram-scoped sender ID (IGSID) -> Stash user.
-CREATE TABLE IF NOT EXISTS ig_accounts (
-    igsid       TEXT PRIMARY KEY,
-    user_id     INTEGER NOT NULL UNIQUE REFERENCES users(id),
-    linked_at   TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS saves (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL REFERENCES users(id),
-    mid          TEXT NOT NULL,
-    kind         TEXT NOT NULL,               -- reel | post | link
-    item_key     TEXT NOT NULL,               -- reel id or normalised URL, for dedupe
-    url          TEXT NOT NULL DEFAULT '',
-    caption      TEXT NOT NULL DEFAULT '',
-    category     TEXT,
-    tags         TEXT NOT NULL DEFAULT '',
-    status       TEXT NOT NULL DEFAULT 'queued',  -- queued | done | failed
-    created_at   TEXT NOT NULL,
-    processed_at TEXT,
-    UNIQUE (user_id, item_key)
-);
--- Every inbound message ID we've handled. Meta retries webhooks, so this makes handling idempotent.
-CREATE TABLE IF NOT EXISTS seen_messages (
-    mid         TEXT PRIMARY KEY,
-    seen_at     TEXT NOT NULL
-);
--- Replies are queued here and sent by the worker, so the webhook returns fast and sends can retry.
-CREATE TABLE IF NOT EXISTS outbox (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    igsid       TEXT NOT NULL,
-    text        TEXT NOT NULL,
-    status      TEXT NOT NULL DEFAULT 'pending',  -- pending | sent | failed
-    attempts    INTEGER NOT NULL DEFAULT 0,
-    last_error  TEXT,
-    created_at  TEXT NOT NULL
-);
--- Single-use sign-in links for the web app (only a hash of the token is stored).
-CREATE TABLE IF NOT EXISTS login_links (
-    token_hash  TEXT PRIMARY KEY,
-    user_id     INTEGER NOT NULL REFERENCES users(id),
-    created_at  TEXT NOT NULL,
-    expires_at  TEXT NOT NULL,
-    used_at     TEXT
-);
--- Web app sessions. Signing out sets revoked_at.
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash   TEXT PRIMARY KEY,
-    user_id      INTEGER NOT NULL REFERENCES users(id),
-    created_at   TEXT NOT NULL,
-    expires_at   TEXT NOT NULL,
-    last_seen_at TEXT,
-    revoked_at   TEXT
-);
--- Browser/phone push subscriptions (Web Push). One member can have several devices.
-CREATE TABLE IF NOT EXISTS push_subscriptions (
-    endpoint    TEXT PRIMARY KEY,
-    user_id     INTEGER NOT NULL REFERENCES users(id),
-    p256dh      TEXT NOT NULL,
-    auth        TEXT NOT NULL,
-    created_at  TEXT NOT NULL,
-    last_error  TEXT
-);
--- Each upload of an Instagram export, so it can be listed and undone.
-CREATE TABLE IF NOT EXISTS imports (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id        INTEGER NOT NULL REFERENCES users(id),
-    file_name      TEXT NOT NULL DEFAULT '',
-    created_at     TEXT NOT NULL,
-    found          INTEGER NOT NULL DEFAULT 0,
-    added          INTEGER NOT NULL DEFAULT 0,
-    duplicates     INTEGER NOT NULL DEFAULT 0,
-    boards_created TEXT NOT NULL DEFAULT '[]',   -- JSON list of board ids made by this import
-    undone_at      TEXT
-);
--- User-made boards (collections). A save sits on at most one board.
-CREATE TABLE IF NOT EXISTS boards (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id     INTEGER NOT NULL REFERENCES users(id),
-    name        TEXT NOT NULL,
-    created_at  TEXT NOT NULL,
-    UNIQUE (user_id, name)
-);
-CREATE TABLE IF NOT EXISTS waitlist (
-    igsid       TEXT PRIMARY KEY,
-    created_at  TEXT NOT NULL,
-    invited     INTEGER NOT NULL DEFAULT 0
-);
--- The Instagram access token currently in use. It starts as IG_ACCESS_TOKEN and is
--- refreshed automatically (app/tokens.py); seed_hash notices when a new one is pasted in.
-CREATE TABLE IF NOT EXISTS app_tokens (
-    name          TEXT PRIMARY KEY,
-    token         TEXT NOT NULL,
-    seed_hash     TEXT NOT NULL,
-    obtained_at   TEXT NOT NULL,
-    expires_at    TEXT NOT NULL,
-    refreshed_at  TEXT,
-    checked_at    TEXT,
-    last_error    TEXT
-);
-"""
+from psycopg_pool import ConnectionPool
 
+log = logging.getLogger("stash.db")
 
-# Columns added after the first release. Applied to existing databases on start-up.
-SAVE_COLUMNS = {
-    "creator": "TEXT NOT NULL DEFAULT ''",
-    "progress": "TEXT NOT NULL DEFAULT 'try'",     # try | done | skip (the person's own status)
-    "note": "TEXT NOT NULL DEFAULT ''",
-    "board_id": "INTEGER REFERENCES boards(id) ON DELETE SET NULL",
-    "plan_day": "TEXT",                            # ISO date the person planned it for
-    "remind_at": "TEXT",                           # ISO datetime (UTC)
-    "reviewed_at": "TEXT",                         # last time it was shown in Rediscover
-    "reminded_at": "TEXT",                         # when the reminder went out (NULL = still due)
-    "remind_channel": "TEXT",                      # dm | push | email | failed
-    "import_id": "INTEGER",                        # set when the save came from an Instagram export
-}
-# Columns added to other tables after the first release.
-EXTRA_COLUMNS = {
-    "ig_accounts": {"last_message_at": "TEXT"},     # Instagram allows bot DMs for 24 h after this
-    "users": {"timezone": "TEXT NOT NULL DEFAULT ''"},  # IANA name from the web app, e.g. Asia/Kolkata
-}
+MIGRATIONS = Path(__file__).parent / "migrations"
+WRITE_LOCK = 0x57A54  # advisory lock id for write transactions ("STASH")
+MIGRATE_LOCK = 0x57A55
 
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+class Row(tuple):
+    """A result row readable by column name or position, like sqlite3.Row."""
+    __slots__ = ()
+    _index: dict
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            return tuple.__getitem__(self, self._index[key])
+        return tuple.__getitem__(self, key)
+
+    def keys(self):
+        return list(self._index)
+
+    def get(self, key, default=None):
+        return self[key] if key in self._index else default
+
+
+def row_factory(cursor):
+    names = [d.name for d in cursor.description or []]
+    cls = type("Row", (Row,), {"_index": {n: i for i, n in enumerate(names)}, "__slots__": ()})
+    return lambda values: cls(values)
+
+
+def migration_files() -> list[tuple[int, str, Path]]:
+    out = []
+    for f in sorted(MIGRATIONS.glob("*.sql")):
+        m = re.match(r"(\d+)_(.+)\.sql$", f.name)
+        if m:
+            out.append((int(m[1]), m[2], f))
+    return out
+
+
 class Database:
-    def __init__(self, path: str):
-        self.path = path
-        with self.connect() as c:
-            c.executescript(SCHEMA)
-            for table, cols in {"saves": SAVE_COLUMNS, **EXTRA_COLUMNS}.items():
-                have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
-                for col, ddl in cols.items():
-                    if col not in have:
-                        c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
-            c.execute("UPDATE saves SET category = 'Tech' WHERE category = 'Coding'")  # renamed shelf
+    _open: "weakref.WeakSet[Database]" = weakref.WeakSet()   # so tests can close every pool they made
+
+    def __init__(self, url: str, min_size: int = 1, max_size: int = 10, wait: float = 30.0):
+        self.url = url
+        self.pool = ConnectionPool(url, min_size=min_size, max_size=max_size, open=False, name="stash",
+                                   kwargs={"autocommit": True, "row_factory": row_factory})
+        self.pool.open(wait=True, timeout=wait)   # waits for Postgres to come up, e.g. right after a deploy
+        Database._open.add(self)
+        self.migrate()
+
+    def close(self) -> None:
+        self.pool.close()
 
     @contextmanager
     def connect(self):
-        conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
-        try:
-            yield conn
-        finally:
-            conn.close()
+        """A connection for reads (autocommit). Each statement sees committed data."""
+        with self.pool.connection() as c:
+            yield c
 
     @contextmanager
     def tx(self):
-        """A write transaction. BEGIN IMMEDIATE takes the write lock up front."""
-        with self.connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            try:
+        """A write transaction: all or nothing, one at a time."""
+        with self.pool.connection() as c:
+            with c.transaction():
+                c.execute("SELECT pg_advisory_xact_lock(%s)", (WRITE_LOCK,))
                 yield c
-                c.execute("COMMIT")
-            except Exception:
-                c.execute("ROLLBACK")
-                raise
+
+    def migrate(self) -> list[int]:
+        """Applies migrations not yet recorded. Safe when several processes start at once."""
+        applied = []
+        with self.pool.connection() as c, c.transaction():
+            c.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATE_LOCK,))
+            c.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)")
+            done = {r[0] for r in c.execute("SELECT version FROM schema_migrations")}
+            for version, name, f in migration_files():
+                if version in done:
+                    continue
+                c.execute(f.read_text())
+                c.execute("INSERT INTO schema_migrations(version, name, applied_at) VALUES (%s,%s,%s)", (version, name, now()))
+                applied.append(version)
+        if applied:
+            log.info("database migrated: applied %s", applied)
+        return applied
+

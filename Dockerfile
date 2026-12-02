@@ -16,10 +16,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ app/
 COPY scripts/ scripts/
 COPY --from=web /web/dist frontend/dist
-# The database lives on a mounted volume so it survives rebuilds.
-RUN useradd --uid 10001 --no-create-home stash && mkdir -p /data && chown stash /data
+RUN useradd --uid 10001 --no-create-home stash
 USER stash
-ENV DB_PATH=/data/stash.db FRONTEND_DIST=/srv/frontend/dist APP_ENV=production TRUST_PROXY=1
+# The database is PostgreSQL, reached through DATABASE_URL (deploy/.env).
+ENV FRONTEND_DIST=/srv/frontend/dist APP_ENV=production TRUST_PROXY=1
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"

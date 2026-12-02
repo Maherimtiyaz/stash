@@ -1,8 +1,8 @@
 """Fill a local database with a demo member, boards and sample saves, then print a sign-in link.
 
-    DB_PATH=demo.db .venv/bin/python scripts/seed_demo.py            # one link
-    DB_PATH=demo.db .venv/bin/python scripts/seed_demo.py --links 3  # several (each works once)
-    DB_PATH=demo.db .venv/bin/python scripts/seed_demo.py --json     # machine-readable, used by frontend/e2e
+    DATABASE_URL=postgresql://localhost/stash_demo .venv/bin/python scripts/seed_demo.py            # one link
+    DATABASE_URL=postgresql://localhost/stash_demo .venv/bin/python scripts/seed_demo.py --links 3  # several (each works once)
+    DATABASE_URL=postgresql://localhost/stash_demo .venv/bin/python scripts/seed_demo.py --json     # machine-readable, used by frontend/e2e
 
 Only for local development. The saves are made-up examples.
 """
@@ -39,24 +39,24 @@ SAMPLES = [
 
 
 def main():
-    db = Database(os.environ.get("DB_PATH", "stash.db"))
+    db = Database(os.environ.get("DATABASE_URL", "postgresql://localhost/stash"))
     access = Access(db, os.environ.get("SECRET_KEY", "dev-secret"))
     inv = access.create_invite("demo seed", 1, 1)
     uid = access.redeem_invite(inv["code"], "Priya")
     n = datetime.now(timezone.utc)
     with db.tx() as c:
         # As if the member just messaged @stash, so Instagram's 24-hour DM window is open.
-        c.execute("INSERT INTO ig_accounts(igsid, user_id, linked_at, last_message_at) VALUES (?,?,?,?)",
+        c.execute("INSERT INTO ig_accounts(igsid, user_id, linked_at, last_message_at) VALUES (%s,%s,%s,%s)",
                   (f"demo-{uid}", uid, n.isoformat(), n.isoformat()))
         boards = {}
         for name in ["Goa trip", "Weeknight food", "New flat", "Summer fits", "Job hunt"]:
-            boards[name] = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (?,?,?)",
-                                     (uid, name, n.isoformat())).lastrowid
+            boards[name] = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (%s,%s,%s) RETURNING id",
+                                     (uid, name, n.isoformat())).fetchone()[0]
         for i, (cap, who, cat, tags, ago, board, prog, note) in enumerate(SAMPLES):
             when = n.replace(year=n.year - 1) if ago == 365 else n - timedelta(days=ago)
             c.execute(
                 "INSERT INTO saves(user_id, mid, kind, item_key, url, caption, creator, category, tags, status,"
-                " progress, note, board_id, created_at, processed_at) VALUES (?,?,?,?,?,?,?,?,?,'done',?,?,?,?,?)",
+                " progress, note, board_id, created_at, processed_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'done',%s,%s,%s,%s,%s)",
                 (uid, f"seed-{uid}-{i}", "reel", f"seed:{uid}:{i}", "https://www.instagram.com/", cap, who, cat, tags,
                  prog, note, boards.get(board), when.isoformat(timespec="seconds"), when.isoformat(timespec="seconds")),
             )

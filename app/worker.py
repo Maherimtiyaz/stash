@@ -40,7 +40,7 @@ class Worker:
             rows = c.execute(
                 "SELECT s.*, a.igsid, u.timezone, b.name AS board_name FROM saves s "
                 "JOIN ig_accounts a ON a.user_id = s.user_id JOIN users u ON u.id = s.user_id "
-                "LEFT JOIN boards b ON b.id = s.board_id WHERE s.status = 'queued' ORDER BY s.id LIMIT ?", (limit,)
+                "LEFT JOIN boards b ON b.id = s.board_id WHERE s.status = 'queued' ORDER BY s.id LIMIT %s", (limit,)
             ).fetchall()
         for r in rows:
             try:
@@ -48,15 +48,15 @@ class Worker:
                 category = r["category"] or guessed      # a shelf chosen by DM command wins over the guess
                 with self.db.tx() as c:
                     c.execute(
-                        "UPDATE saves SET category = ?, tags = ?, status = 'done', processed_at = ? WHERE id = ?",
+                        "UPDATE saves SET category = %s, tags = %s, status = 'done', processed_at = %s WHERE id = %s",
                         (category, ",".join(tags), now(), r["id"]),
                     )
-                    c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (?,?,?)",
+                    c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (%s,%s,%s)",
                               (r["igsid"], self._saved_text(r, category), now()))
             except Exception:
                 log.exception("processing save %s failed", r["id"])
                 with self.db.tx() as c:
-                    c.execute("UPDATE saves SET status = 'failed' WHERE id = ?", (r["id"],))
+                    c.execute("UPDATE saves SET status = 'failed' WHERE id = %s", (r["id"],))
         return len(rows)
 
     def _saved_text(self, r, category: str) -> str:
@@ -79,7 +79,7 @@ class Worker:
     def flush_outbox(self, limit: int = 50) -> int:
         with self.db.connect() as c:
             rows = c.execute(
-                "SELECT * FROM outbox WHERE status = 'pending' ORDER BY id LIMIT ?", (limit,)
+                "SELECT * FROM outbox WHERE status = 'pending' ORDER BY id LIMIT %s", (limit,)
             ).fetchall()
         sent = 0
         for r in rows:
@@ -93,7 +93,7 @@ class Worker:
                 log.warning("send to %s failed: %s", r["igsid"], err)
             with self.db.tx() as c:
                 c.execute(
-                    "UPDATE outbox SET status = ?, attempts = attempts + 1, last_error = ? WHERE id = ?",
+                    "UPDATE outbox SET status = %s, attempts = attempts + 1, last_error = %s WHERE id = %s",
                     (status, err, r["id"]),
                 )
         return sent

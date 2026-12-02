@@ -7,6 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.pg import fresh_db
 from waitlist_service.app import create_app
 from waitlist_service.config import Settings
 from waitlist_service.outside import CoreInvites, DryRunMailer
@@ -32,7 +33,7 @@ class FakeCore:
 @pytest.fixture
 def svc(tmp_path):
     def make(core=None, **kw):
-        s = Settings(db_path=str(tmp_path / "w.db"), public_url="https://stash.example", admin_token="w" * 30,
+        s = Settings(database_url=fresh_db(), public_url="https://stash.example", admin_token="w" * 30,
                      core_url="http://core:8000" if core else "", core_admin_token="core-admin", **kw)
         mailer = DryRunMailer()
         invites = CoreInvites(s.core_url, s.core_admin_token, httpx.Client(transport=httpx.MockTransport(core.handler))) if core else None
@@ -112,7 +113,8 @@ def test_invite_failures_are_clear(svc):
     c, _ = svc()                                    # no product configured
     c.post("/", data={"email": "a@example.com"})
     assert c.post("/waitlist/api/signups/1/invite", headers=ADMIN).status_code == 409
-    c2, _ = svc(FakeCore(status=401))
+    c2, _ = svc(FakeCore(status=401))               # a separate app with its own fresh database
+    c2.post("/", data={"email": "a@example.com"})
     assert c2.post("/waitlist/api/signups/1/invite", headers=ADMIN).status_code == 502
     assert c2.post("/waitlist/api/signups/99/invite", headers=ADMIN).status_code == 404
 
@@ -146,9 +148,9 @@ def test_share_image_and_health(svc):
 
 def test_production_refuses_unsafe_settings(tmp_path):
     with pytest.raises(RuntimeError, match="WAITLIST_PUBLIC_URL"):
-        create_app(Settings(db_path=str(tmp_path / "p.db"), env="production", public_url="http://x"))
+        create_app(Settings(database_url=fresh_db(), env="production", public_url="http://x"))
     with pytest.raises(RuntimeError, match="WAITLIST_CORE_ADMIN_TOKEN"):
-        create_app(Settings(db_path=str(tmp_path / "p.db"), env="production", public_url="https://x", core_url="http://core"))
+        create_app(Settings(database_url=fresh_db(), env="production", public_url="https://x", core_url="http://core"))
 
 
 def test_settings_come_only_from_waitlist_variables(monkeypatch):

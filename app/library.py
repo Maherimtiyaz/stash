@@ -72,7 +72,7 @@ class Library:
         return self.clock().astimezone(tz_for(tz_name, self.default_tz))
 
     SELECT = ("SELECT s.*, b.name AS board_name FROM saves s "
-              "LEFT JOIN boards b ON b.id = s.board_id WHERE s.user_id = ?")
+              "LEFT JOIN boards b ON b.id = s.board_id WHERE s.user_id = %s")
 
     # ------------------------------------------------------------ saves
     def _all(self, user_id: int, extra: str = "", args: tuple = ()) -> list[dict]:
@@ -81,7 +81,7 @@ class Library:
         return [_row_to_save(r) for r in rows]
 
     def get(self, user_id: int, save_id: int) -> dict:
-        found = self._all(user_id, "AND s.id = ?", (save_id,))
+        found = self._all(user_id, "AND s.id = %s", (save_id,))
         if not found:
             raise NotFound()
         return found[0]
@@ -117,27 +117,27 @@ class Library:
         if "progress" in changes:
             if changes["progress"] not in PROGRESS:
                 raise Invalid("progress must be try, done or skip")
-            sets.append("progress = ?"); args.append(changes["progress"])
+            sets.append("progress = %s"); args.append(changes["progress"])
         if "category" in changes:
             cat = normalise_category(str(changes["category"] or ""))
             if not cat:
                 raise Invalid(f"category must be one of: {', '.join(CATEGORY_NAMES)}")
-            sets.append("category = ?"); args.append(cat)
+            sets.append("category = %s"); args.append(cat)
         if "note" in changes:
             note = str(changes["note"] or "")
             if len(note) > 2000:
                 raise Invalid("note is too long (2,000 characters max)")
-            sets.append("note = ?"); args.append(note)
+            sets.append("note = %s"); args.append(note)
         if "board_id" in changes:
             bid = changes["board_id"]
             if bid is not None:
                 self._board(user_id, int(bid))
-            sets.append("board_id = ?"); args.append(bid)
+            sets.append("board_id = %s"); args.append(bid)
         if "plan_day" in changes:
             d = changes["plan_day"]
             if d is not None and not (isinstance(d, str) and DATE_RE.match(d)):
                 raise Invalid("plan_day must be a date like 2026-11-24, or null")
-            sets.append("plan_day = ?"); args.append(d)
+            sets.append("plan_day = %s"); args.append(d)
         if "remind_at" in changes:
             r = changes["remind_at"]
             if r is not None:
@@ -148,23 +148,23 @@ class Library:
                 # Stored in UTC; a naive time is taken as UTC.
                 r = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
             # A new (or cleared) time means the reminder is due again.
-            sets.append("remind_at = ?"); args.append(r)
+            sets.append("remind_at = %s"); args.append(r)
             sets.append("reminded_at = NULL"); sets.append("remind_channel = NULL")
         if sets:
             with self.db.tx() as c:
-                c.execute(f"UPDATE saves SET {', '.join(sets)} WHERE id = ? AND user_id = ?",
+                c.execute(f"UPDATE saves SET {', '.join(sets)} WHERE id = %s AND user_id = %s",
                           (*args, save_id, user_id))
         return self.get(user_id, save_id)
 
     def delete(self, user_id: int, save_id: int) -> None:
         with self.db.tx() as c:
-            if not c.execute("DELETE FROM saves WHERE id = ? AND user_id = ?", (save_id, user_id)).rowcount:
+            if not c.execute("DELETE FROM saves WHERE id = %s AND user_id = %s", (save_id, user_id)).rowcount:
                 raise NotFound()
 
     # ------------------------------------------------------------ boards
     def _board(self, user_id: int, board_id: int) -> dict:
         with self.db.connect() as c:
-            r = c.execute("SELECT * FROM boards WHERE id = ? AND user_id = ?", (board_id, user_id)).fetchone()
+            r = c.execute("SELECT * FROM boards WHERE id = %s AND user_id = %s", (board_id, user_id)).fetchone()
         if not r:
             raise Invalid("that board doesn't exist")
         return dict(r)
@@ -174,7 +174,7 @@ class Library:
             rows = c.execute(
                 """SELECT b.id, b.name, b.created_at, COUNT(s.id) AS count
                    FROM boards b LEFT JOIN saves s ON s.board_id = b.id
-                   WHERE b.user_id = ? GROUP BY b.id ORDER BY b.created_at, b.id""", (user_id,)
+                   WHERE b.user_id = %s GROUP BY b.id ORDER BY b.created_at, b.id""", (user_id,)
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -183,10 +183,10 @@ class Library:
         if not name:
             raise Invalid("give the board a name")
         with self.db.tx() as c:
-            if c.execute("SELECT 1 FROM boards WHERE user_id = ? AND name = ? COLLATE NOCASE", (user_id, name)).fetchone():
+            if c.execute("SELECT 1 FROM boards WHERE user_id = %s AND lower(name) = lower(%s)", (user_id, name)).fetchone():
                 raise Invalid(f"you already have a board called {name}")
-            cur = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (?,?,?)", (user_id, name, now()))
-        return {"id": cur.lastrowid, "name": name, "count": 0}
+            bid = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (%s,%s,%s) RETURNING id", (user_id, name, now())).fetchone()[0]
+        return {"id": bid, "name": name, "count": 0}
 
     def rename_board(self, user_id: int, board_id: int, name: str) -> dict:
         self._board(user_id, board_id)
@@ -194,22 +194,22 @@ class Library:
         if not name:
             raise Invalid("give the board a name")
         with self.db.tx() as c:
-            c.execute("UPDATE boards SET name = ? WHERE id = ? AND user_id = ?", (name, board_id, user_id))
+            c.execute("UPDATE boards SET name = %s WHERE id = %s AND user_id = %s", (name, board_id, user_id))
         return next(b for b in self.boards(user_id) if b["id"] == board_id)
 
     def delete_board(self, user_id: int, board_id: int) -> None:
         self._board(user_id, board_id)
         with self.db.tx() as c:
-            c.execute("UPDATE saves SET board_id = NULL WHERE board_id = ? AND user_id = ?", (board_id, user_id))
-            c.execute("DELETE FROM boards WHERE id = ? AND user_id = ?", (board_id, user_id))
+            c.execute("UPDATE saves SET board_id = NULL WHERE board_id = %s AND user_id = %s", (board_id, user_id))
+            c.execute("DELETE FROM boards WHERE id = %s AND user_id = %s", (board_id, user_id))
 
     # ------------------------------------------------------------ shelves (categories)
     def categories(self, user_id: int) -> list[dict]:
         """Every shelf in display order with how many saves are on it (empty shelves included)."""
         with self.db.connect() as c:
             rows = c.execute(
-                "SELECT COALESCE(category, ?) AS cat, COUNT(*) AS n, SUM(progress = 'try') AS todo "
-                "FROM saves WHERE user_id = ? GROUP BY cat", (UNSORTED, user_id)
+                "SELECT COALESCE(category, %s) AS cat, COUNT(*) AS n, COUNT(*) FILTER (WHERE progress = 'try') AS todo "
+                "FROM saves WHERE user_id = %s GROUP BY cat", (UNSORTED, user_id)
             ).fetchall()
         counts = {r["cat"]: (r["n"], r["todo"] or 0) for r in rows}
         return [{"name": c, "count": counts.get(c, (0, 0))[0], "todo": counts.get(c, (0, 0))[1]} for c in CATEGORY_NAMES]
@@ -243,7 +243,7 @@ class Library:
         return self._all(
             user_id,
             "AND s.progress = 'try' AND s.plan_day IS NULL AND s.status = 'done' "
-            "AND (s.reviewed_at IS NULL OR s.reviewed_at < ?) ORDER BY s.created_at ASC, s.id ASC LIMIT ?",
+            "AND (s.reviewed_at IS NULL OR s.reviewed_at < %s) ORDER BY s.created_at ASC, s.id ASC LIMIT %s",
             (cutoff, limit),
         )
 
@@ -258,14 +258,14 @@ class Library:
             changes["remind_at"] = remind_at or parse_when("sat", self._local_now(tz_name)).isoformat()
         save = self.update(user_id, save_id, changes)
         with self.db.tx() as c:
-            c.execute("UPDATE saves SET reviewed_at = ? WHERE id = ? AND user_id = ?", (now(), save_id, user_id))
+            c.execute("UPDATE saves SET reviewed_at = %s WHERE id = %s AND user_id = %s", (now(), save_id, user_id))
         return save
 
     def plan(self, user_id: int, start: date | None = None, tz_name: str | None = None) -> dict:
         today = self._local_now(tz_name).date()
         start = start or (today - timedelta(days=today.weekday()))
         days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
-        planned = self._all(user_id, "AND s.plan_day BETWEEN ? AND ? ORDER BY s.plan_day, s.id", (days[0], days[-1]))
+        planned = self._all(user_id, "AND s.plan_day BETWEEN %s AND %s ORDER BY s.plan_day, s.id", (days[0], days[-1]))
         pile = self._all(user_id, "AND s.progress = 'try' AND s.plan_day IS NULL ORDER BY s.created_at DESC LIMIT 40")
         return {
             "start": days[0],

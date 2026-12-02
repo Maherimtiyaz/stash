@@ -13,7 +13,7 @@ class Settings:
     admin_token: str = ""
     secret_key: str = "dev-secret"
     public_base_url: str = "http://localhost:8000"
-    db_path: str = "stash.db"
+    database_url: str = "postgresql://localhost/stash"   # postgresql://user:password@host:5432/dbname
     worker_enabled: bool = True
     link_code_minutes: int = 30
     frontend_dist: str = ""     # folder with the built web app; empty disables /app
@@ -54,7 +54,7 @@ class Settings:
             admin_token=e("ADMIN_TOKEN", ""),
             secret_key=e("SECRET_KEY", "dev-secret"),
             public_base_url=e("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/"),
-            db_path=e("DB_PATH", "stash.db"),
+            database_url=e("DATABASE_URL", "postgresql://localhost/stash"),
             worker_enabled=e("WORKER_ENABLED", "1") == "1",
             frontend_dist=e("FRONTEND_DIST", str(Path(__file__).resolve().parents[1] / "frontend" / "dist")),
             app_env=e("APP_ENV", "development").strip().lower(),

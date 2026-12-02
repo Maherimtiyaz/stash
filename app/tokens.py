@@ -57,12 +57,12 @@ class TokenKeeper:
     def _seed(self, env_token: str) -> str:
         h = _hash(env_token)
         with self.db.tx() as c:
-            row = c.execute("SELECT token, seed_hash FROM app_tokens WHERE name = ?", (NAME,)).fetchone()
+            row = c.execute("SELECT token, seed_hash FROM app_tokens WHERE name = %s", (NAME,)).fetchone()
             if row and row["seed_hash"] == h:
                 return row["token"]
             t = self.clock()
             c.execute(
-                "INSERT INTO app_tokens(name, token, seed_hash, obtained_at, expires_at) VALUES (?,?,?,?,?) "
+                "INSERT INTO app_tokens(name, token, seed_hash, obtained_at, expires_at) VALUES (%s,%s,%s,%s,%s) "
                 "ON CONFLICT(name) DO UPDATE SET token = excluded.token, seed_hash = excluded.seed_hash, "
                 "obtained_at = excluded.obtained_at, expires_at = excluded.expires_at, "
                 "refreshed_at = NULL, checked_at = NULL, last_error = NULL",
@@ -77,7 +77,7 @@ class TokenKeeper:
 
     def _row(self):
         with self.db.connect() as c:
-            return c.execute("SELECT * FROM app_tokens WHERE name = ?", (NAME,)).fetchone()
+            return c.execute("SELECT * FROM app_tokens WHERE name = %s", (NAME,)).fetchone()
 
     def due(self) -> bool:
         r, t = self._row(), self.clock()
@@ -107,7 +107,7 @@ class TokenKeeper:
         except Exception as e:
             msg = str(e).replace(old, "<token>")[:300]
             with self.db.tx() as c:
-                c.execute("UPDATE app_tokens SET checked_at = ?, last_error = ? WHERE name = ?", (_iso(t), msg, NAME))
+                c.execute("UPDATE app_tokens SET checked_at = %s, last_error = %s WHERE name = %s", (_iso(t), msg, NAME))
             self._warn_if_close()
             log.warning("Instagram token refresh failed (will retry in an hour): %s", msg)
             return False
@@ -115,8 +115,8 @@ class TokenKeeper:
         expires = t + timedelta(seconds=int(body.get("expires_in") or self.LIFETIME.total_seconds()))
         with self.db.tx() as c:
             c.execute(
-                "UPDATE app_tokens SET token = ?, refreshed_at = ?, checked_at = ?, expires_at = ?, last_error = NULL "
-                "WHERE name = ?", (new, _iso(t), _iso(t), _iso(expires), NAME))
+                "UPDATE app_tokens SET token = %s, refreshed_at = %s, checked_at = %s, expires_at = %s, last_error = NULL "
+                "WHERE name = %s", (new, _iso(t), _iso(t), _iso(expires), NAME))
         self._token = new
         log.info("Instagram token refreshed; valid until %s", _iso(expires)[:10])
         return True

@@ -42,7 +42,7 @@ def create_app(settings: Settings | None = None, mailer=None, invites=None) -> F
         raise RuntimeError("Waitlist refusing to start in production:\n- " + "\n- ".join(problems))
     for p in problems:
         log.warning("Not safe for a live server: %s", p)
-    store = Store(s.db_path)
+    store = Store(s.database_url)
     if mailer is None:
         mailer = (SmtpMailer(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.mail_from or s.smtp_user, s.smtp_starttls)
                   if s.smtp_host else DryRunMailer())
@@ -63,6 +63,7 @@ def create_app(settings: Settings | None = None, mailer=None, invites=None) -> F
         task = asyncio.create_task(forget_daily())
         yield
         task.cancel()
+        store.close()
 
     app = FastAPI(title="Stash waitlist", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store, app.state.mailer = store, mailer

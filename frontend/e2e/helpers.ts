@@ -26,9 +26,9 @@ export function dm(member: Member, kind: "reel" | "text" | "link" | "code", valu
 /** Messages the bot has queued or sent to this member, oldest first. */
 export function replies(member: Member): string[] {
   const out = run(["-c", [
-    "import json, os, sqlite3, sys",
-    "c = sqlite3.connect(os.environ['DB_PATH'])",
-    "print(json.dumps([r[0] for r in c.execute('SELECT text FROM outbox WHERE igsid = ? ORDER BY id', (sys.argv[1],))]))",
+    "import json, os, sys, psycopg",
+    "with psycopg.connect(os.environ['DATABASE_URL']) as c:",
+    "    print(json.dumps([r[0] for r in c.execute('SELECT text FROM outbox WHERE igsid = %s ORDER BY id', (sys.argv[1],))]))",
   ].join("\n"), member.igsid]);
   return JSON.parse(out);
 }

@@ -6,9 +6,10 @@ WORKDIR /srv
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY waitlist_service/ waitlist_service/
-RUN useradd --uid 10002 --no-create-home waitlist && mkdir -p /data && chown waitlist /data
+RUN useradd --uid 10002 --no-create-home waitlist
 USER waitlist
-ENV WAITLIST_DB_PATH=/data/waitlist.db WAITLIST_ENV=production WAITLIST_TRUST_PROXY=1
+# Its own PostgreSQL database, reached through WAITLIST_DATABASE_URL (deploy/waitlist.env).
+ENV WAITLIST_ENV=production WAITLIST_TRUST_PROXY=1
 EXPOSE 8100
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/waitlist/healthz', timeout=4)"

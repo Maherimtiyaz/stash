@@ -1,22 +1,19 @@
 #!/bin/sh
-# Copies both databases safely while they run, keeping the last 14 days of each.
-# The product's and the waitlist's are separate files with separate lifecycles.
+# Dumps both databases (the product's and the waitlist's, which have separate lifecycles)
+# while they run, keeping the last 14 days of each.
 # Run daily from cron on the server (GO_LIVE.md step 3):
 #   17 3 * * * /home/ubuntu/stash/deploy/backup.sh >> /home/ubuntu/stash-backup.log 2>&1
+# Restore one with:
+#   docker compose exec -T postgres pg_restore -U postgres --clean --if-exists -d stash < stash-YYYY-MM-DD.dump
 set -eu
 cd "$(dirname "$0")"
 mkdir -p "$HOME/stash-backups"
 stamp=$(date -u +%Y-%m-%d)
 
-backup() {  # service, database file inside its container, backup name
-  docker compose exec -T "$1" python -c "
-import sqlite3
-src = sqlite3.connect('$2'); dst = sqlite3.connect('/data/backup.db')
-src.backup(dst); dst.close(); src.close()"
-  docker compose cp "$1:/data/backup.db" "$HOME/stash-backups/$3-$stamp.db"
-  echo "$(date -u) backed up $1 to $3-$stamp.db"
-}
-
-backup stash /data/stash.db stash
-backup waitlist /data/waitlist.db waitlist
-find "$HOME/stash-backups" -name '*.db' -mtime +14 -delete
+for db in stash stash_waitlist; do
+  out="$HOME/stash-backups/$db-$stamp.dump"
+  docker compose exec -T postgres pg_dump -U postgres --format=custom "$db" > "$out.part"
+  mv "$out.part" "$out"
+  echo "$(date -u) backed up $db to $(basename "$out")"
+done
+find "$HOME/stash-backups" -name '*.dump' -mtime +14 -delete

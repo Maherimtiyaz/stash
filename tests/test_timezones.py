@@ -13,6 +13,7 @@ from app.main import create_app  # noqa: E402
 from scripts.simulate import build  # noqa: E402
 from tests.test_api import session_for  # noqa: E402
 from tests.test_flow import ALICE, onboard, send  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 
 def utc(*a):
@@ -21,7 +22,7 @@ def utc(*a):
 
 @pytest.fixture
 def app_at(tmp_path):
-    s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", db_path=str(tmp_path / "t.db"),
+    s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz", database_url=fresh_db(),
                  worker_enabled=False, public_base_url="http://test", default_timezone="Asia/Kolkata")
     app = create_app(s, DryRunMessenger())
     with TestClient(app) as client:

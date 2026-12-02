@@ -33,14 +33,14 @@ class Access:
             expires = (datetime.now(timezone.utc) + timedelta(days=expires_in_days)).isoformat(timespec="seconds")
         with self.db.tx() as c:
             c.execute(
-                "INSERT INTO invites(code, note, max_uses, expires_at, created_at) VALUES (?,?,?,?,?)",
+                "INSERT INTO invites(code, note, max_uses, expires_at, created_at) VALUES (%s,%s,%s,%s,%s)",
                 (code, note, max(1, max_uses), expires, now()),
             )
         return self.get_invite(code)
 
     def get_invite(self, code: str) -> dict | None:
         with self.db.connect() as c:
-            row = c.execute("SELECT * FROM invites WHERE code = ?", (code.upper(),)).fetchone()
+            row = c.execute("SELECT * FROM invites WHERE code = %s", (code.upper(),)).fetchone()
         return dict(row) if row else None
 
     def list_invites(self) -> list[dict]:
@@ -49,7 +49,7 @@ class Access:
 
     def revoke_invite(self, code: str) -> None:
         with self.db.tx() as c:
-            c.execute("UPDATE invites SET revoked = 1 WHERE code = ?", (code.upper(),))
+            c.execute("UPDATE invites SET revoked = 1 WHERE code = %s", (code.upper(),))
 
     @staticmethod
     def invite_problem(inv: dict | None) -> str | None:
@@ -70,21 +70,21 @@ class Access:
         if not name:
             raise AccessError("Enter your name.")
         with self.db.tx() as c:
-            inv = c.execute("SELECT * FROM invites WHERE code = ?", (code.upper(),)).fetchone()
+            inv = c.execute("SELECT * FROM invites WHERE code = %s", (code.upper(),)).fetchone()
             problem = self.invite_problem(dict(inv) if inv else None)
             if problem:
                 raise AccessError(problem)
-            c.execute("UPDATE invites SET uses = uses + 1 WHERE code = ?", (inv["code"],))
+            c.execute("UPDATE invites SET uses = uses + 1 WHERE code = %s", (inv["code"],))
             cur = c.execute(
-                "INSERT INTO users(name, email, invite_code, created_at) VALUES (?,?,?,?)",
+                "INSERT INTO users(name, email, invite_code, created_at) VALUES (%s,%s,%s,%s) RETURNING id",
                 (name, email.strip()[:120], inv["code"], now()),
             )
-            return cur.lastrowid
+            return cur.fetchone()[0]
 
     def get_user(self, user_id: int) -> dict | None:
         with self.db.connect() as c:
             row = c.execute(
-                "SELECT u.*, a.igsid FROM users u LEFT JOIN ig_accounts a ON a.user_id = u.id WHERE u.id = ?",
+                "SELECT u.*, a.igsid FROM users u LEFT JOIN ig_accounts a ON a.user_id = u.id WHERE u.id = %s",
                 (user_id,),
             ).fetchone()
         return dict(row) if row else None
@@ -102,14 +102,14 @@ class Access:
     def set_user_status(self, user_id: int, status: str) -> None:
         assert status in ("active", "revoked")
         with self.db.tx() as c:
-            c.execute("UPDATE users SET status = ? WHERE id = ?", (status, user_id))
+            c.execute("UPDATE users SET status = %s WHERE id = %s", (status, user_id))
             if status == "revoked":
-                c.execute("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now(), user_id))
+                c.execute("UPDATE sessions SET revoked_at = %s WHERE user_id = %s AND revoked_at IS NULL", (now(), user_id))
 
     def user_for_igsid(self, igsid: str) -> dict | None:
         with self.db.connect() as c:
             row = c.execute(
-                "SELECT u.* FROM ig_accounts a JOIN users u ON u.id = a.user_id WHERE a.igsid = ?", (igsid,)
+                "SELECT u.* FROM ig_accounts a JOIN users u ON u.id = a.user_id WHERE a.igsid = %s", (igsid,)
             ).fetchone()
         return dict(row) if row else None
 
@@ -118,7 +118,7 @@ class Access:
         """Return an unexpired, unused link code for the user, creating one if needed."""
         with self.db.tx() as c:
             row = c.execute(
-                "SELECT * FROM link_codes WHERE user_id = ? AND used_at IS NULL AND expires_at > ? "
+                "SELECT * FROM link_codes WHERE user_id = %s AND used_at IS NULL AND expires_at > %s "
                 "ORDER BY expires_at DESC LIMIT 1",
                 (user_id, now()),
             ).fetchone()
@@ -126,7 +126,7 @@ class Access:
                 return dict(row)
             code = f"STASH-{_code(6)}"
             exp = (datetime.now(timezone.utc) + timedelta(minutes=self.link_minutes)).isoformat(timespec="seconds")
-            c.execute("INSERT INTO link_codes(code, user_id, expires_at) VALUES (?,?,?)", (code, user_id, exp))
+            c.execute("INSERT INTO link_codes(code, user_id, expires_at) VALUES (%s,%s,%s)", (code, user_id, exp))
             return {"code": code, "user_id": user_id, "expires_at": exp, "used_at": None}
 
     def link_instagram(self, text: str, igsid: str) -> dict:
@@ -136,21 +136,21 @@ class Access:
             raise AccessError("no-code")
         code = f"STASH-{m.group(1).upper()}"
         with self.db.tx() as c:
-            row = c.execute("SELECT * FROM link_codes WHERE code = ?", (code,)).fetchone()
+            row = c.execute("SELECT * FROM link_codes WHERE code = %s", (code,)).fetchone()
             if not row or row["used_at"]:
                 raise AccessError("That code isn't valid. Open your invite page again to get a fresh one.")
             if row["expires_at"] < now():
                 raise AccessError("That code has expired. Open your invite page again to get a fresh one.")
-            user = c.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+            user = c.execute("SELECT * FROM users WHERE id = %s", (row["user_id"],)).fetchone()
             if user["status"] != "active":
                 raise AccessError("This Stash account is turned off.")
-            taken = c.execute("SELECT user_id FROM ig_accounts WHERE igsid = ?", (igsid,)).fetchone()
+            taken = c.execute("SELECT user_id FROM ig_accounts WHERE igsid = %s", (igsid,)).fetchone()
             if taken and taken["user_id"] != user["id"]:
                 raise AccessError("This Instagram account is already linked to another Stash account.")
-            c.execute("UPDATE link_codes SET used_at = ? WHERE code = ?", (now(), code))
+            c.execute("UPDATE link_codes SET used_at = %s WHERE code = %s", (now(), code))
             # Re-linking replaces the user's previous Instagram account.
-            c.execute("DELETE FROM ig_accounts WHERE user_id = ?", (user["id"],))
-            c.execute("INSERT INTO ig_accounts(igsid, user_id, linked_at, last_message_at) VALUES (?,?,?,?)",
+            c.execute("DELETE FROM ig_accounts WHERE user_id = %s", (user["id"],))
+            c.execute("INSERT INTO ig_accounts(igsid, user_id, linked_at, last_message_at) VALUES (%s,%s,%s,%s)",
                       (igsid, user["id"], now(), now()))
             return dict(user)
 
@@ -191,7 +191,7 @@ class Access:
         token = "l_" + secrets.token_urlsafe(24)
         exp = (datetime.now(timezone.utc) + timedelta(hours=self.LOGIN_LINK_HOURS)).isoformat(timespec="seconds")
         with self.db.tx() as c:
-            c.execute("INSERT INTO login_links(token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)",
+            c.execute("INSERT INTO login_links(token_hash, user_id, created_at, expires_at) VALUES (%s,%s,%s,%s)",
                       (self._hash(token), user_id, now(), exp))
         return token
 
@@ -201,16 +201,16 @@ class Access:
         if not token or not token.startswith("l_"):
             raise expired
         with self.db.tx() as c:
-            link = c.execute("SELECT * FROM login_links WHERE token_hash = ?", (self._hash(token),)).fetchone()
+            link = c.execute("SELECT * FROM login_links WHERE token_hash = %s", (self._hash(token),)).fetchone()
             if not link or link["used_at"] or link["expires_at"] < now():
                 raise expired
-            user = c.execute("SELECT * FROM users WHERE id = ?", (link["user_id"],)).fetchone()
+            user = c.execute("SELECT * FROM users WHERE id = %s", (link["user_id"],)).fetchone()
             if not user or user["status"] != "active":
                 raise AccessError("This Stash account is turned off.")
-            c.execute("UPDATE login_links SET used_at = ? WHERE token_hash = ?", (now(), link["token_hash"]))
+            c.execute("UPDATE login_links SET used_at = %s WHERE token_hash = %s", (now(), link["token_hash"]))
             session = "s_" + secrets.token_urlsafe(32)
             exp = (datetime.now(timezone.utc) + timedelta(days=self.SESSION_DAYS)).isoformat(timespec="seconds")
-            c.execute("INSERT INTO sessions(token_hash, user_id, created_at, expires_at, last_seen_at) VALUES (?,?,?,?,?)",
+            c.execute("INSERT INTO sessions(token_hash, user_id, created_at, expires_at, last_seen_at) VALUES (%s,%s,%s,%s,%s)",
                       (self._hash(session), user["id"], now(), exp, now()))
         return {"token": session, "expires_at": exp}
 
@@ -221,14 +221,14 @@ class Access:
         with self.db.connect() as c:
             row = c.execute(
                 "SELECT s.expires_at, s.revoked_at, s.last_seen_at, u.* , a.igsid FROM sessions s "
-                "JOIN users u ON u.id = s.user_id LEFT JOIN ig_accounts a ON a.user_id = u.id WHERE s.token_hash = ?", (h,)
+                "JOIN users u ON u.id = s.user_id LEFT JOIN ig_accounts a ON a.user_id = u.id WHERE s.token_hash = %s", (h,)
             ).fetchone()
         if not row or row["revoked_at"] or row["expires_at"] < now() or row["status"] != "active":
             return None
         # Note activity at most every 10 minutes, to avoid a write on every request.
         if not row["last_seen_at"] or row["last_seen_at"] < (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat(timespec="seconds"):
             with self.db.tx() as c:
-                c.execute("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?", (now(), h))
+                c.execute("UPDATE sessions SET last_seen_at = %s WHERE token_hash = %s", (now(), h))
         user = dict(row)
         for k in ("expires_at", "revoked_at", "last_seen_at"):
             user.pop(k, None)
@@ -236,8 +236,8 @@ class Access:
 
     def revoke_session(self, token: str) -> None:
         with self.db.tx() as c:
-            c.execute("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL", (now(), self._hash(token or "")))
+            c.execute("UPDATE sessions SET revoked_at = %s WHERE token_hash = %s AND revoked_at IS NULL", (now(), self._hash(token or "")))
 
     def revoke_all_sessions(self, user_id: int) -> None:
         with self.db.tx() as c:
-            c.execute("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now(), user_id))
+            c.execute("UPDATE sessions SET revoked_at = %s WHERE user_id = %s AND revoked_at IS NULL", (now(), user_id))

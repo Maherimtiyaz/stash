@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 @dataclass
 class Settings:
-    db_path: str = "waitlist.db"
+    database_url: str = "postgresql://localhost/stash_waitlist"   # its own database, never the product's
     public_url: str = "http://localhost:8100"   # where the home page lives, for links and the share image
     ig_username: str = "stash"                    # the handle people DM, shown on the page
     admin_token: str = ""                         # signs in to /waitlist/admin; empty turns it off
@@ -32,7 +32,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         e = os.environ.get
         return cls(
-            db_path=e("WAITLIST_DB_PATH", "waitlist.db"),
+            database_url=e("WAITLIST_DATABASE_URL", "postgresql://localhost/stash_waitlist"),
             public_url=e("WAITLIST_PUBLIC_URL", "http://localhost:8100").rstrip("/"),
             ig_username=e("WAITLIST_IG_USERNAME", "stash"),
             admin_token=e("WAITLIST_ADMIN_TOKEN", ""),
@@ -55,6 +55,8 @@ class Settings:
         p = []
         if self.admin_token and len(self.admin_token) < 24:
             p.append("WAITLIST_ADMIN_TOKEN must be at least 24 random characters (or empty to turn the admin page off)")
+        if self.database_url == Settings.database_url:
+            p.append("WAITLIST_DATABASE_URL must be set to the waitlist's own database (make_secrets.py prints it)")
         if not self.public_url.startswith("https://"):
             p.append("WAITLIST_PUBLIC_URL must start with https://")
         if self.core_url and not self.core_admin_token:

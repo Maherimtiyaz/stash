@@ -15,6 +15,7 @@ from app.main import create_app  # noqa: E402
 from scripts.simulate import build  # noqa: E402
 from tests.test_api import session_for  # noqa: E402
 from tests.test_flow import ALICE, onboard, send  # noqa: E402
+from tests.pg import fresh_db  # noqa: E402
 
 T = 1700000000  # 14 Nov 2023
 
@@ -113,7 +114,7 @@ def test_zip_bomb_is_refused(monkeypatch):
 @pytest.fixture
 def api(tmp_path):
     s = Settings(app_secret="test-app-secret", verify_token="vt", admin_token="admin-xyz",
-                 db_path=str(tmp_path / "t.db"), worker_enabled=False, public_base_url="http://test")
+                 database_url=fresh_db(), worker_enabled=False, public_base_url="http://test")
     app = create_app(s, DryRunMessenger())
     with TestClient(app) as client:
         _, welcome = onboard(client, app)

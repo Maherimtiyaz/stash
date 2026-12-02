@@ -7,7 +7,7 @@ Stash's public home page and email waitlist, run as **its own service**, separat
 | Serves | `/`, `/og.png`, `/waitlist/*` | everything else |
 | Code | `waitlist_service/`, imports nothing from `app/` (a test checks this) | |
 | Settings | `WAITLIST_*` in `deploy/waitlist.env` | `deploy/.env` |
-| Database | `waitlist.db` on the `waitlist-data` volume | `stash.db` on `stash-data` |
+| Database | its own PostgreSQL database `stash_waitlist`, own login role (`WAITLIST_DATABASE_URL`) | database `stash`, role `stash` (`DATABASE_URL`) |
 | Image | `waitlist/Dockerfile`, built from this folder only | root `Dockerfile` (ignores `waitlist/`) |
 | Tests and CI | `waitlist/tests`, `.github/workflows/waitlist.yml` | `tests/`, `.github/workflows/tests.yml` |
 | Deploy | `deploy/deploy.sh` rebuilds it only when `waitlist/` changed | rebuilt only when product code changed |
@@ -33,8 +33,10 @@ uvicorn waitlist_service.app:create_app --factory --port 8100
 ```
 
 ```bash
-python -m pytest -q
+WAITLIST_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost/postgres python -m pytest -q
 ```
+
+Each test gets its own fresh database on that server. Schema changes go in `waitlist_service/migrations/NNN_name.sql`.
 
 To try **Invite** locally, also run the product on port 8000 and start the waitlist with `WAITLIST_CORE_URL=http://127.0.0.1:8000 WAITLIST_CORE_ADMIN_TOKEN=<the product's ADMIN_TOKEN> WAITLIST_ADMIN_TOKEN=<any 24+ characters>`.
 
@@ -51,4 +53,5 @@ All of them are in [`deploy/waitlist.env.example`](../deploy/waitlist.env.exampl
 | `WAITLIST_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `WAITLIST_MAIL_FROM` | Email. Empty host = logged, not sent |
 | `WAITLIST_FORGET_AFTER_DAYS` | Days after an invite before the email is deleted (90) |
 | `WAITLIST_JOINS_PER_MINUTE` | Per visitor (6) |
-| `WAITLIST_DB_PATH`, `WAITLIST_ENV`, `WAITLIST_TRUST_PROXY` | Set by the Dockerfile |
+| `WAITLIST_DATABASE_URL` | Its own database: `postgresql://waitlist:PASSWORD@postgres:5432/stash_waitlist` (make_secrets.py prints it) |
+| `WAITLIST_ENV`, `WAITLIST_TRUST_PROXY` | Set by the Dockerfile |

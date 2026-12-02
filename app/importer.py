@@ -230,18 +230,18 @@ def parse_export(data: bytes, filename: str = "") -> Parsed:
 def apply_import(db: Database, user_id: int, parsed: Parsed, file_name: str) -> dict:
     """Add the export's saves to the member's library. Collections become piles. Returns a summary."""
     with db.tx() as c:
-        cur = c.execute("INSERT INTO imports(user_id, file_name, created_at, found) VALUES (?,?,?,?)",
+        cur = c.execute("INSERT INTO imports(user_id, file_name, created_at, found) VALUES (%s,%s,%s,%s) RETURNING id",
                         (user_id, file_name[:120], now(), len(parsed.items)))
-        import_id = cur.lastrowid
-        boards = {r["name"].lower(): r["id"] for r in c.execute("SELECT id, name FROM boards WHERE user_id = ?", (user_id,))}
+        import_id = cur.fetchone()[0]
+        boards = {r["name"].lower(): r["id"] for r in c.execute("SELECT id, name FROM boards WHERE user_id = %s", (user_id,))}
         created: list[int] = []
         for name in parsed.collections:
             if name.lower() not in boards:
-                bid = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (?,?,?)", (user_id, name, now())).lastrowid
+                bid = c.execute("INSERT INTO boards(user_id, name, created_at) VALUES (%s,%s,%s) RETURNING id", (user_id, name, now())).fetchone()[0]
                 boards[name.lower()] = bid
                 created.append(bid)
         existing = {r["item_key"]: (r["id"], r["board_id"]) for r in c.execute(
-            "SELECT id, item_key, board_id FROM saves WHERE user_id = ?", (user_id,))}
+            "SELECT id, item_key, board_id FROM saves WHERE user_id = %s", (user_id,))}
         added = dupes = piled = 0
         shelves: dict[str, int] = {}
         for it in parsed.items:
@@ -250,7 +250,7 @@ def apply_import(db: Database, user_id: int, parsed: Parsed, file_name: str) -> 
                 dupes += 1
                 sid, current_board = existing[it.item_key]
                 if board_id and current_board is None:   # already saved, but now we know its pile
-                    c.execute("UPDATE saves SET board_id = ? WHERE id = ?", (board_id, sid))
+                    c.execute("UPDATE saves SET board_id = %s WHERE id = %s", (board_id, sid))
                     piled += 1
                 continue
             shelf = guess(" ".join([*it.collections, it.username.lstrip("@").replace(".", " ").replace("_", " ")]))
@@ -258,13 +258,13 @@ def apply_import(db: Database, user_id: int, parsed: Parsed, file_name: str) -> 
             when = (it.saved_at or datetime.now(timezone.utc)).isoformat(timespec="seconds")
             c.execute(
                 "INSERT INTO saves(user_id, mid, kind, item_key, url, caption, creator, category, tags, status, progress,"
-                " board_id, created_at, processed_at, import_id) VALUES (?,?,?,?,?,'',?,?,'','done','try',?,?,?,?)",
+                " board_id, created_at, processed_at, import_id) VALUES (%s,%s,%s,%s,%s,'',%s,%s,'','done','try',%s,%s,%s,%s)",
                 (user_id, f"import-{import_id}-{it.code}", it.kind, it.item_key, it.url, it.username, shelf,
                  board_id, when, now(), import_id),
             )
             existing[it.item_key] = (None, board_id)
             added += 1
-        c.execute("UPDATE imports SET added = ?, duplicates = ?, boards_created = ? WHERE id = ?",
+        c.execute("UPDATE imports SET added = %s, duplicates = %s, boards_created = %s WHERE id = %s",
                   (added, dupes, json.dumps(created), import_id))
     return {
         "id": import_id, "found": len(parsed.items), "added": added, "duplicates": dupes, "put_on_piles": piled,
@@ -276,22 +276,22 @@ def apply_import(db: Database, user_id: int, parsed: Parsed, file_name: str) -> 
 def list_imports(db: Database, user_id: int) -> list[dict]:
     with db.connect() as c:
         rows = c.execute("SELECT id, file_name, created_at, found, added, duplicates, undone_at FROM imports "
-                         "WHERE user_id = ? ORDER BY id DESC LIMIT 20", (user_id,)).fetchall()
+                         "WHERE user_id = %s ORDER BY id DESC LIMIT 20", (user_id,)).fetchall()
     return [dict(r) for r in rows]
 
 
 def undo_import(db: Database, user_id: int, import_id: int) -> dict:
     """Remove the saves this import added, and the piles it created if they are now empty."""
     with db.tx() as c:
-        imp = c.execute("SELECT * FROM imports WHERE id = ? AND user_id = ?", (import_id, user_id)).fetchone()
+        imp = c.execute("SELECT * FROM imports WHERE id = %s AND user_id = %s", (import_id, user_id)).fetchone()
         if not imp:
             raise ImportProblem("That import doesn't exist.")
         if imp["undone_at"]:
             raise ImportProblem("That import was already undone.")
-        removed = c.execute("DELETE FROM saves WHERE user_id = ? AND import_id = ?", (user_id, import_id)).rowcount
+        removed = c.execute("DELETE FROM saves WHERE user_id = %s AND import_id = %s", (user_id, import_id)).rowcount
         piles = 0
         for bid in json.loads(imp["boards_created"] or "[]"):
-            if not c.execute("SELECT 1 FROM saves WHERE board_id = ? LIMIT 1", (bid,)).fetchone():
-                piles += c.execute("DELETE FROM boards WHERE id = ? AND user_id = ?", (bid, user_id)).rowcount
-        c.execute("UPDATE imports SET undone_at = ? WHERE id = ?", (now(), import_id))
+            if not c.execute("SELECT 1 FROM saves WHERE board_id = %s LIMIT 1", (bid,)).fetchone():
+                piles += c.execute("DELETE FROM boards WHERE id = %s AND user_id = %s", (bid, user_id)).rowcount
+        c.execute("UPDATE imports SET undone_at = %s WHERE id = %s", (now(), import_id))
     return {"removed": removed, "piles_removed": piles}

@@ -125,8 +125,8 @@ class Reminders:
     def channels(self, user_id: int) -> dict:
         with self.db.connect() as c:
             u = c.execute("SELECT u.email, a.last_message_at FROM users u LEFT JOIN ig_accounts a ON a.user_id = u.id "
-                          "WHERE u.id = ?", (user_id,)).fetchone()
-            devices = c.execute("SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?", (user_id,)).fetchone()[0]
+                          "WHERE u.id = %s", (user_id,)).fetchone()
+            devices = c.execute("SELECT COUNT(*) FROM push_subscriptions WHERE user_id = %s", (user_id,)).fetchone()[0]
         last = parse_when(u["last_message_at"]) if u else None
         until = last + DM_WINDOW if last else None
         return {
@@ -140,7 +140,7 @@ class Reminders:
         if email and (len(email) > 120 or not EMAIL_RE.match(email)):
             raise ValueError("That email address doesn't look right.")
         with self.db.tx() as c:
-            c.execute("UPDATE users SET email = ? WHERE id = ?", (email, user_id))
+            c.execute("UPDATE users SET email = %s WHERE id = %s", (email, user_id))
         return email
 
     def subscribe(self, user_id: int, sub: dict) -> None:
@@ -149,16 +149,18 @@ class Reminders:
         if not endpoint.startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
             raise ValueError("That isn't a valid push subscription.")
         with self.db.tx() as c:
-            c.execute("INSERT OR REPLACE INTO push_subscriptions(endpoint, user_id, p256dh, auth, created_at) VALUES (?,?,?,?,?)",
+            c.execute("INSERT INTO push_subscriptions(endpoint, user_id, p256dh, auth, created_at) VALUES (%s,%s,%s,%s,%s) "
+                      "ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, "
+                      "auth = excluded.auth, created_at = excluded.created_at, last_error = NULL",
                       (endpoint, user_id, keys["p256dh"], keys["auth"], now()))
 
     def unsubscribe(self, user_id: int, endpoint: str) -> None:
         with self.db.tx() as c:
-            c.execute("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?", (user_id, endpoint))
+            c.execute("DELETE FROM push_subscriptions WHERE user_id = %s AND endpoint = %s", (user_id, endpoint))
 
     def upcoming(self, user_id: int) -> list[dict]:
         with self.db.connect() as c:
-            rows = c.execute("SELECT id, caption, category, remind_at FROM saves WHERE user_id = ? AND remind_at IS NOT NULL "
+            rows = c.execute("SELECT id, caption, category, remind_at FROM saves WHERE user_id = %s AND remind_at IS NOT NULL "
                              "AND reminded_at IS NULL ORDER BY remind_at", (user_id,)).fetchall()
         return [dict(r) for r in rows]
 
@@ -194,10 +196,10 @@ class Reminders:
             tried["dm"] = "not available: Instagram only allows it within 24 hours of your last message to @stash"
         else:
             with self.db.connect() as c:
-                igsid = c.execute("SELECT igsid FROM ig_accounts WHERE user_id = ?", (user_id,)).fetchone()["igsid"]
+                igsid = c.execute("SELECT igsid FROM ig_accounts WHERE user_id = %s", (user_id,)).fetchone()["igsid"]
             link = self._app_link(user_id, save_id, sign_in=True)
             with self.db.tx() as c:
-                c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (?,?,?)", (igsid, f"⏰ {title}\n{body}\n{link}", now()))
+                c.execute("INSERT INTO outbox(igsid, text, created_at) VALUES (%s,%s,%s)", (igsid, f"⏰ {title}\n{body}\n{link}", now()))
             tried["dm"] = "sent"
             sent = "dm"
 
@@ -208,7 +210,7 @@ class Reminders:
             tried["push"] = "off: no device has notifications turned on"
         else:
             with self.db.connect() as c:
-                subs = [dict(r) for r in c.execute("SELECT * FROM push_subscriptions WHERE user_id = ?", (user_id,))]
+                subs = [dict(r) for r in c.execute("SELECT * FROM push_subscriptions WHERE user_id = %s", (user_id,))]
             payload = {"title": title, "body": body, "url": self._app_link(user_id, save_id, sign_in=False), "tag": f"save-{save_id or 'test'}"}
             ok = 0
             for sub in subs:
@@ -220,7 +222,7 @@ class Reminders:
                 except Exception as e:  # noqa: BLE001 - one bad device must not stop the others
                     log.warning("push to %s failed: %s", sub["endpoint"][:40], e)
                     with self.db.tx() as c:
-                        c.execute("UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?", (str(e)[:200], sub["endpoint"]))
+                        c.execute("UPDATE push_subscriptions SET last_error = %s WHERE endpoint = %s", (str(e)[:200], sub["endpoint"]))
             tried["push"] = f"sent to {ok} device{'s' if ok != 1 else ''}" if ok else "failed on every device"
             if ok and not sent:
                 sent = "push"
@@ -248,13 +250,13 @@ class Reminders:
         with self.db.connect() as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT s.id, s.user_id, s.caption, s.category, s.remind_at, s.progress FROM saves s JOIN users u ON u.id = s.user_id "
-                "WHERE s.remind_at IS NOT NULL AND s.reminded_at IS NULL AND u.status = 'active' ORDER BY s.remind_at LIMIT ?",
+                "WHERE s.remind_at IS NOT NULL AND s.reminded_at IS NULL AND u.status = 'active' ORDER BY s.remind_at LIMIT %s",
                 (limit * 4,))]
         due = [r for r in rows if (w := parse_when(r["remind_at"])) and w <= t][:limit]
         for r in due:
             if r["progress"] == "done":  # already tried it: no need to nag
                 with self.db.tx() as c:
-                    c.execute("UPDATE saves SET reminded_at = ?, remind_channel = 'skipped' WHERE id = ?", (now(), r["id"]))
+                    c.execute("UPDATE saves SET reminded_at = %s, remind_channel = 'skipped' WHERE id = %s", (now(), r["id"]))
                 continue
             try:
                 res = self.deliver(r["user_id"], r)
@@ -262,5 +264,5 @@ class Reminders:
                 log.exception("reminder for save %s failed", r["id"])
                 res = Result(None, {})
             with self.db.tx() as c:
-                c.execute("UPDATE saves SET reminded_at = ?, remind_channel = ? WHERE id = ?", (now(), res.channel or "failed", r["id"]))
+                c.execute("UPDATE saves SET reminded_at = %s, remind_channel = %s WHERE id = %s", (now(), res.channel or "failed", r["id"]))
         return len(due)
