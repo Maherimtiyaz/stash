@@ -238,6 +238,20 @@ python scripts/make_secrets.py
 
 Also set `IG_APP_SECRET` from your Meta app, `PUBLIC_BASE_URL=https://your-domain`, and `TRUST_PROXY=1` if the app runs behind your host's proxy (Railway, Render and Fly.io all do), so limits apply per visitor instead of per proxy.
 
+## Privacy, terms and deleting your data
+
+- `/privacy`, `/terms` and `/data-deletion` are served by the product (`app/legal.py`), with no scripts.
+- The pages name `OPERATOR_NAME` and give `CONTACT_EMAIL` for requests. Production won't start without `CONTACT_EMAIL`.
+- Every number in the policy is tested against the code that enforces it (`tests/test_legal.py`): 30-day message records, 24-hour sign-in links, 30-day sessions, 14-day backups, the waitlist's 90 days and capped server logs.
+- **Download my data:** **Account** in the app, or `GET /api/v1/me/export`. It's one JSON file, with no secrets in it.
+- **Delete my account:** three ways, all immediate and complete (`app/account.py`):
+  - **Account** in the app: type `DELETE MY STASH`. This calls `DELETE /api/v1/me` with `{"confirm": "DELETE MY STASH"}`.
+  - On Instagram: `delete my account`, then `DELETE MY STASH` within 15 minutes.
+  - By email.
+- A test fails if a new table with a `user_id` column isn't covered by the deletion.
+- People without an account can send `delete my data` to drop their Instagram waitlist spot.
+- **Housekeeping:** the worker deletes message IDs and sent replies after 30 days.
+
 ## Home page and waitlist
 
 The public home page (`/`) and its email waitlist are a **separate service** in [`waitlist/`](waitlist/README.md). It has its own code, `WAITLIST_*` settings, database, Docker image, tests and CI. Caddy sends it `/`, `/og.png` and `/waitlist/*`, and everything else comes here. It reaches the product only through the admin API, to create invites. `deploy/deploy.sh` rebuilds only the service whose code changed.
