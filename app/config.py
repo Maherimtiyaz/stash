@@ -9,6 +9,8 @@ class Settings:
     verify_token: str = ""
     access_token: str = ""
     ig_username: str = "stash"
+    operator_name: str = ""     # who runs Stash, named on /privacy and /terms
+    contact_email: str = ""     # where people send privacy and deletion requests
     graph_version: str = "v21.0"
     admin_token: str = ""
     secret_key: str = "dev-secret"
@@ -50,6 +52,8 @@ class Settings:
             verify_token=e("IG_VERIFY_TOKEN", ""),
             access_token=e("IG_ACCESS_TOKEN", ""),
             ig_username=e("IG_USERNAME", "stash"),
+            operator_name=e("OPERATOR_NAME", "").strip(),
+            contact_email=e("CONTACT_EMAIL", "").strip(),
             graph_version=e("GRAPH_VERSION", "v21.0"),
             admin_token=e("ADMIN_TOKEN", ""),
             secret_key=e("SECRET_KEY", "dev-secret"),

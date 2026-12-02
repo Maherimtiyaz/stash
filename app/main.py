@@ -8,7 +8,7 @@ from fastapi import Body, Depends, FastAPI, Form, Header, HTTPException, Query, 
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pathlib import Path
 
-from . import pages
+from . import legal, pages
 from .access import Access, AccessError
 from .api import build_router
 from .bot import Bot
@@ -106,6 +106,19 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
                 log.exception("handling %s failed", msg.mid)
                 outcomes.append("error")
         return {"ok": True, "outcomes": outcomes}
+
+    # ------------------------------------------------------------------ privacy policy, terms, deleting your data
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy():
+        return legal.privacy_page(s.operator_name, s.contact_email, s.ig_username)
+
+    @app.get("/terms", response_class=HTMLResponse)
+    def terms():
+        return legal.terms_page(s.operator_name, s.contact_email, s.ig_username)
+
+    @app.get("/data-deletion", response_class=HTMLResponse)
+    def data_deletion(done: str = Query("")):
+        return legal.deletion_page(s.operator_name, s.contact_email, s.ig_username, done == "1")
 
     # ------------------------------------------------------------------ invite + linking pages
     @app.get("/i/{code}", response_class=HTMLResponse)

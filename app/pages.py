@@ -51,6 +51,7 @@ def invite_page(code: str, note: str, error: str = "") -> str:
   <label for='email'>Email (optional, for account recovery)<input id='email' name='email' type='email' maxlength='120'></label>
   {err}
   <button type='submit'>Accept invite</button>
+  <p class='muted' style='font-size:.85rem'>By joining you agree to the <a href='/terms'>terms</a> and the <a href='/privacy'>privacy policy</a>.</p>
 </form>""")
 
 

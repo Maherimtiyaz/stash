@@ -432,3 +432,11 @@ svg.i { stroke: currentColor; fill: none; stroke-width: 2.3; stroke-linecap: rou
 
 .foot-tip { color: var(--ink-2); font-size: .88rem; text-align: center; max-width: 70ch; margin: 0 auto; }
 .dm-tip code { margin: 0 2px; white-space: nowrap; }
+
+/* Account panel: download or delete your data */
+.channels.plain { counter-reset: none; }
+.channels.plain .channel { padding-left: 14px; }
+.channels.plain .channel::before { content: none; display: none; }
+.danger-zone { border-color: var(--danger); }
+.danger-zone .field-label { font-size: .88rem; color: var(--ink-2); }
+.legal-links a { color: inherit; }

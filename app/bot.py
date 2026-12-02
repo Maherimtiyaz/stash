@@ -2,6 +2,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
+from . import account
 from .access import Access, AccessError
 from .commands import Commands, apply, parse, problem_hint, shelf_label, tz_for
 from .db import Database, now
@@ -18,7 +19,8 @@ HELP = (
     "plan tue → plan it for a day\n"
     "done / skip → mark it tried / not for me\n"
     "note: … → keep a note (other text with a reel is kept as a note)\n"
-    "find pasta → search your stash · LIBRARY → open the app"
+    "find pasta → search your stash · LIBRARY → open the app\n"
+    "delete my account → delete your account and every save"
 )
 RECENT = timedelta(minutes=15)       # follow-up commands apply to a save this fresh
 COMMENT = timedelta(minutes=2)        # plain text this soon after a reel is the comment typed with it
@@ -81,13 +83,21 @@ class Bot:
                 if reason != "no-code":
                     self.reply(c, msg.sender, reason)
                     return "link-failed"
-                if msg.text.strip().upper() == "WAITLIST":
+                if account.wants_deletion(msg.text):
+                    pass  # handled below, outside this transaction
+                elif msg.text.strip().upper() == "WAITLIST":
                     c.execute("INSERT INTO waitlist(igsid, created_at) VALUES (%s,%s) ON CONFLICT (igsid) DO NOTHING", (msg.sender, now()))
                     self.reply(c, msg.sender, "You're on the waitlist. We'll message you here when a spot opens.")
                     return "waitlisted"
-                # Reels from strangers are not stored.
-                self.reply(c, msg.sender, INVITE_ONLY)
-                return "invite-only"
+                else:
+                    # Reels from strangers are not stored.
+                    self.reply(c, msg.sender, INVITE_ONLY)
+                    return "invite-only"
+            account.forget_stranger(self.db, msg.sender)
+            with self.db.tx() as c:
+                self.reply(c, msg.sender, "You don't have a Stash account, and anything we kept from your messages "
+                                          "(like a waitlist spot) is now deleted.")
+            return "forgotten"
         url = self.library_url(user["id"])  # writes to the DB, so not inside the reply transaction
         with self.db.tx() as c:
             self.reply(
@@ -97,9 +107,33 @@ class Bot:
             )
         return "linked"
 
+    # ---------- deleting an account from Instagram: ask, then confirm ----------
+    def _deletion(self, user: dict, msg: Incoming, text: str) -> str:
+        if account.is_confirmation(text) and account.confirmed_in_time(user):
+            gone = account.delete(self.db, user["id"])
+            with self.db.tx() as c:
+                self.reply(c, msg.sender, f"Done. Your Stash account and all {gone['saves']} saves are deleted, and this chat "
+                                          "is no longer linked. Backups clear within 14 days. Thanks for trying Stash.")
+            return "deleted"
+        if account.is_confirmation(text):
+            with self.db.tx() as c:
+                self.reply(c, msg.sender, "To delete your account, first send: delete my account")
+            return "delete-not-requested"
+        account.request(self.db, user["id"])
+        with self.db.connect() as c:
+            n = c.execute("SELECT COUNT(*) FROM saves WHERE user_id = %s", (user["id"],)).fetchone()[0]
+        with self.db.tx() as c:
+            self.reply(c, msg.sender,
+                       f"This deletes your Stash account and all {n} saves for good. It can't be undone. "
+                       f"Want a copy first? In the app, open Account → Download my data.\n\n"
+                       f"To delete, reply within {account.CONFIRM_MINUTES} minutes with: {account.CONFIRM_PHRASE}")
+        return "delete-requested"
+
     # ---------- linked member ----------
     def _handle_member(self, user: dict, msg: Incoming) -> str:
         text = msg.text.strip()
+        if not msg.shares and (account.wants_deletion(text) or account.is_confirmation(text)):
+            return self._deletion(user, msg, text)
         if not msg.shares and text.upper() in ("LIBRARY", "LINK", "MY STASH"):
             url = self.library_url(user["id"])
             with self.db.tx() as c:

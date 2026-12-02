@@ -16,6 +16,8 @@ interface Ctx {
   setRemindersOpen: (open: boolean) => void;
   importOpen: boolean;
   setImportOpen: (open: boolean) => void;
+  accountOpen: boolean;
+  setAccountOpen: (open: boolean) => void;
   toast: (msg: string) => void;
   toastMsg: string;
 }
@@ -28,6 +30,7 @@ export function AppProvider({ me, children }: { me: Me; children: ReactNode }) {
   const [openId, setOpenId] = useState<number | null>(null);
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const timer = useRef<number>();
 
@@ -55,6 +58,8 @@ export function AppProvider({ me, children }: { me: Me; children: ReactNode }) {
     setRemindersOpen,
     importOpen,
     setImportOpen,
+    accountOpen,
+    setAccountOpen,
     toast,
     toastMsg,
   };

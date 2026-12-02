@@ -101,6 +101,12 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (body: unknown) => JSON.stringify(body);
 
 export const api = {
+  exportData: async (): Promise<Blob> => {
+    const res = await fetch("/api/v1/me/export", { headers: current ? { Authorization: `Bearer ${current}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, "Couldn't prepare your data. Try again.");
+    return res.blob();
+  },
+  deleteAccount: (confirm: string) => call<{ deleted: boolean; saves: number }>("/me", { method: "DELETE", body: json({ confirm }) }),
   me: () => call<Me>("/me"),
   setEmail: (email: string) => call<{ email: string }>("/me", { method: "PATCH", body: json({ email }) }),
   reminders: () => call<ReminderSettings>("/reminders"),

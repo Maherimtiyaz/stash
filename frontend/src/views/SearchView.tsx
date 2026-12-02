@@ -19,7 +19,7 @@ interface Command { key: string; label: string; hint: string; run: () => void }
 
 /** Home: one big search box (direction D), your saves sorted onto shelves (Tech, Travel, Recipes, Gym…). */
 export function SearchView() {
-  const { me, openSave, version, setRemindersOpen, setImportOpen } = useApp();
+  const { me, openSave, version, setRemindersOpen, setImportOpen, setAccountOpen } = useApp();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [layout, setLayout] = useState<Layout>(readLayout);
@@ -101,6 +101,7 @@ export function SearchView() {
     { key: "/plan", label: "Open this week's plan", hint: "plan", run: go("plan") },
     { key: "/import", label: "Import old saves from Instagram", hint: "from your data download", run: () => { setQ(""); setImportOpen(true); } },
     { key: "/reminders", label: "Set up reminders", hint: "DM, notifications, email", run: () => { setQ(""); setRemindersOpen(true); } },
+    { key: "/account", label: "Your account and data", hint: "download or delete", run: () => { setQ(""); setAccountOpen(true); } },
     { key: "/signout", label: "Sign out", hint: "", run: () => { signOut().finally(() => window.location.replace(window.location.pathname)); } },
   ];
   const typed = q.slice(1).toLowerCase();

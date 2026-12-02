@@ -4,6 +4,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, File, Header, HTTPException, Query, UploadFile
 
+from fastapi.responses import Response
+
+from . import account
 from .access import Access, AccessError
 from .importer import MAX_UPLOAD, ImportProblem, apply_import, list_imports, parse_export, undo_import
 from .library import Invalid, Library, NotFound
@@ -64,6 +67,20 @@ def build_router(access: Access, library: Library, reminders: Reminders) -> APIR
     def me(user: dict = Depends(member)):
         return {"id": user["id"], "name": user["name"], "instagram_linked": bool(user["igsid"]), "email": user["email"],
                 "timezone": user.get("timezone") or ""}
+
+    @r.get("/me/export")
+    def export_me(user: dict = Depends(member)):
+        """Everything Stash holds about you, as a JSON file."""
+        return Response(account.export_json(library.db, user["id"]), media_type="application/json",
+                        headers={"Content-Disposition": 'attachment; filename="my-stash.json"'})
+
+    @r.delete("/me")
+    def delete_me(body: dict = Body(default={}), user: dict = Depends(member)):
+        """Deletes the account and everything in it. The body must say {"confirm": "DELETE MY STASH"}."""
+        if " ".join(str(body.get("confirm", "")).upper().split()) != account.CONFIRM_PHRASE:
+            raise HTTPException(400, f"To delete your account, type {account.CONFIRM_PHRASE} exactly.")
+        gone = account.delete(library.db, user["id"])
+        return {"deleted": True, "saves": gone.get("saves", 0)}
 
     @r.patch("/me")
     def update_me(body: dict = Body(...), user: dict = Depends(member)):

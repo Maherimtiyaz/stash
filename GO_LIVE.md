@@ -76,6 +76,8 @@ It prints three groups, one per file. Keep the output open, and save it in your 
    - `PUBLIC_BASE_URL`: the same address with `https://` in front.
    - `IG_APP_SECRET`: from step 2.
    - `IG_USERNAME`: your handle without the @.
+   - `OPERATOR_NAME`: your name or your company's. It's shown on the privacy policy and terms as who runs Stash.
+   - `CONTACT_EMAIL`: where people send privacy and deletion requests. Use an inbox you read: you've promised a reply within 30 days.
    - `IG_ACCESS_TOKEN`: leave it empty for now.
 3. **`nano deploy/waitlist.env`** (the waitlist; every name starts with `WAITLIST_`):
    - Paste `WAITLIST_DATABASE_URL` and `WAITLIST_ADMIN_TOKEN` from the waitlist group. The admin token is your login for the waitlist admin page, separate from the product's.
@@ -123,6 +125,14 @@ cd ~/stash && sh deploy/deploy.sh product
 ```
 
 `/healthz` now shows `"dry_run":false`.
+
+**Privacy and deletion links.** In the Meta app's **Settings → Basic** (and in the Instagram API setup, where it asks), fill in:
+
+- Privacy policy URL: `https://YOUR_ADDRESS/privacy`
+- Terms of service URL: `https://YOUR_ADDRESS/terms`
+- User data deletion: choose **Data deletion instructions URL**, and use `https://YOUR_ADDRESS/data-deletion`
+
+Meta needs these before the app can go **Live**. Read both pages once with your own details in place. They describe exactly what the code does, but they're not legal advice: have a lawyer look at them before a public launch.
 
 **Who can use it.** Stash only messages people who DM your own account. Meta treats that as an app for your own business. Check the app's **App Review** page for which access level it needs. While the app is in **development mode**, only people with a role on the app (Admin, Developer or Tester, under **App roles**) can reach it. That's a fine way to run the first private beta with friends. Before opening invites to strangers, switch the app to **Live** and request whatever access App Review lists for `instagram_business_manage_messages`.
 
