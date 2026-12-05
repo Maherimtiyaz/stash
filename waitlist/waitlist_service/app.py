@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 
 from .admin import ADMIN_HTML, ADMIN_JS
 from .config import Settings
-from .outside import CoreInvites, DryRunMailer, SmtpMailer
+from .outside import CoreInvites, DryRunMailer, SmtpMailer, WebhookAlerts
 from .page import landing_page
 from .store import InputError, Store
 
@@ -43,6 +43,11 @@ def create_app(settings: Settings | None = None, mailer=None, invites=None) -> F
     for p in problems:
         log.warning("Not safe for a live server: %s", p)
     store = Store(s.database_url)
+    wl_log = logging.getLogger("waitlist")
+    for h in [h for h in wl_log.handlers if isinstance(h, WebhookAlerts)]:
+        wl_log.removeHandler(h)
+    alerts = WebhookAlerts(s.alert_webhook_url)
+    wl_log.addHandler(alerts)
     if mailer is None:
         mailer = (SmtpMailer(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.mail_from or s.smtp_user, s.smtp_starttls)
                   if s.smtp_host else DryRunMailer())
@@ -66,7 +71,7 @@ def create_app(settings: Settings | None = None, mailer=None, invites=None) -> F
         store.close()
 
     app = FastAPI(title="Stash waitlist", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.store, app.state.mailer = store, mailer
+    app.state.store, app.state.mailer, app.state.alerts = store, mailer, alerts
     hits: dict[str, deque] = defaultdict(deque)
 
     def visitor(request: Request) -> str:
@@ -138,7 +143,16 @@ def create_app(settings: Settings | None = None, mailer=None, invites=None) -> F
 
     @app.get("/waitlist/healthz")
     def health():
-        return {"ok": True, "email": mailer.configured, "invites": invites is not None}
+        """For uptime monitors: 503 when the database can't be reached."""
+        try:
+            with store.pool.connection(timeout=5) as c:
+                c.execute("SELECT 1")
+            db = "ok"
+        except Exception:  # noqa: BLE001
+            db = "down"
+            log.error("waitlist database can't be reached")
+        body = {"ok": db == "ok", "database": db, "email": mailer.configured, "invites": invites is not None}
+        return JSONResponse(body, status_code=200 if db == "ok" else 503, headers={"Cache-Control": "no-store"})
 
     # ------------------------------------------------------------------ admin
     def admin(authorization: str = Header("")):
