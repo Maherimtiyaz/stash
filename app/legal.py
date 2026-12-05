@@ -105,6 +105,7 @@ on your device.</p>
 <li><b>An email service,</b> only if email is turned on and you gave us an address, delivers reminder and invite emails.</li>
 <li><b>Your browser's notification service</b> (Google, Apple or Mozilla, depending on your device) delivers notifications, only if you turn them on.</li>
 <li><b>Google Fonts</b> serves the typefaces on our pages, so your browser asks Google for them.</li>
+<li><b>An alerting service,</b> if we set one up, tells us when something breaks. Its messages describe the problem, with emails, Instagram IDs and tokens removed.</li>
 </ul>
 <p>Nobody else gets your data. We don't use it to train AI models, and we don't share it for advertising.</p>
 
