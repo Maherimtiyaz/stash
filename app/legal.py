@@ -83,6 +83,8 @@ cookies.</p>
 <td>To deliver them, and retry if Instagram is busy</td><td>30 days after sending</td></tr>
 <tr><td><b>Message IDs</b> of what you send us (just the ID, not the content)</td>
 <td>Instagram sometimes delivers a message twice; this stops double saves</td><td>30 days</td></tr>
+<tr><td><b>A note that you asked for a person</b> (your chat ID and the time)</td>
+<td>So the bot stays quiet while a person replies to you</td><td>30 days</td></tr>
 <tr><td><b>Sign-in links and sessions:</b> stored only as one-way fingerprints (hashes), never the links themselves</td>
 <td>To keep you signed in to the web app</td><td>Links expire in 24 hours, sessions in 30 days</td></tr>
 <tr><td><b>Notification subscriptions</b> for devices where you turn notifications on</td>
