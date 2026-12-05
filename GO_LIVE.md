@@ -153,7 +153,36 @@ Then, on your phone:
 - Press **Send me a test**.
 - Import your own Instagram export (**Import from Instagram**).
 
-## 6. Email reminders (optional)
+## 6. Monitoring (15 minutes, free)
+
+Three alarms, so you hear about problems before members do.
+
+**1. Is it up?** Sign up at [UptimeRobot](https://uptimerobot.com) (free, checks every 5 minutes) and add two **HTTP(s)** monitors:
+
+- `https://YOUR_ADDRESS/healthz`, the product.
+- `https://YOUR_ADDRESS/waitlist/healthz`, the waitlist.
+
+Each answers **200** when all is well. It answers **503** when something a member would notice is wrong:
+
+- the database is down
+- replies to Instagram are stuck for 15 minutes
+- reminders are 15 minutes late
+- the background worker has stalled
+- the Instagram token is under 10 days from expiring
+
+The answer names the check that failed. UptimeRobot also alerts if the server stops answering at all. Set it to notify you by email or through its app.
+
+**2. Did something break?** Errors inside Stash are sent to your phone, at most once per 30 minutes for the same problem. Emails, Instagram IDs and tokens are removed first. The easiest channel is ntfy (free, no account):
+
+1. Install the **ntfy** app on your phone. Subscribe to a long random topic, e.g. `stash-alerts-7f3k9q2x`. Anyone who guesses the topic can read it, so make it long.
+2. In `deploy/.env` set `ALERT_WEBHOOK_URL=https://ntfy.sh/stash-alerts-7f3k9q2x`. In `deploy/waitlist.env`, set `WAITLIST_ALERT_WEBHOOK_URL` to the same value.
+3. Run `sh deploy/deploy.sh all`, open the admin page, and press **Send a test alert** on the **Health** card. Your phone should buzz.
+
+A Discord or Slack webhook URL works the same way. `ALERT_EMAIL` adds email, once email is set up. Every five minutes the server also runs the same checks as `/healthz` and alerts you on any that fail.
+
+**3. Did last night's backup run?** At [healthchecks.io](https://healthchecks.io) (free), create a check with period **1 day** and grace **2 hours**. Put its ping URL in `deploy/.env` as `BACKUP_PING_URL`. The nightly backup pings it when it succeeds, and pings `/fail` when it doesn't. If no ping arrives, healthchecks.io emails you.
+
+## 7. Email reminders (optional)
 
 Create a free account at [Brevo](https://www.brevo.com) or [Resend](https://resend.com), verify a sender address or domain, and copy its SMTP settings into `deploy/.env`:
 

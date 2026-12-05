@@ -238,6 +238,18 @@ python scripts/make_secrets.py
 
 Also set `IG_APP_SECRET` from your Meta app, `PUBLIC_BASE_URL=https://your-domain`, and `TRUST_PROXY=1` if the app runs behind your host's proxy (Railway, Render and Fly.io all do), so limits apply per visitor instead of per proxy.
 
+## Monitoring
+
+All of this is in `app/monitor.py`. Setup steps are in [GO_LIVE.md](GO_LIVE.md#6-monitoring-15-minutes-free).
+
+- **`/healthz`** answers 200 when all is well, and 503 when a member would notice a problem. It names the check: `database`, `messages` (stuck for 15 minutes), `reminders` (15 minutes late), `worker` (stalled) or `instagram_token` (under 10 days left). The waitlist's `/waitlist/healthz` checks its own database.
+- **Alerts:** every ERROR log line, unhandled request error and failing health check becomes an alert to `ALERT_WEBHOOK_URL` (ntfy, Discord, Slack or any JSON webhook) and/or `ALERT_EMAIL`.
+  - The same problem alerts at most once per `ALERT_EVERY_MINUTES` (30), with a count of repeats.
+  - Emails, Instagram IDs and tokens are removed first.
+  - The worker runs the health checks every 5 minutes.
+- **Admin page:** a **Health** card shows the checks, the last alerts, and a **Send a test alert** button.
+- **Backups:** `deploy/backup.sh` pings `BACKUP_PING_URL` (e.g. healthchecks.io) on success, and `/fail` on failure.
+
 ## Privacy, terms and deleting your data
 
 - `/privacy`, `/terms` and `/data-deletion` are served by the product (`app/legal.py`), with no scripts.

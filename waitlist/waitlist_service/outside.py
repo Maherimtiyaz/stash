@@ -51,3 +51,52 @@ class CoreInvites:
         if r.status_code >= 400:
             raise RuntimeError(f"the product refused to make an invite (HTTP {r.status_code})")
         return r.json()["url"]
+
+
+# ---------------------------------------------------------------- alerts
+import re as _re
+import time as _time
+from urllib.parse import urlparse as _urlparse
+
+_EMAIL = _re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+class WebhookAlerts(logging.Handler):
+    """Sends ERROR log lines to WAITLIST_ALERT_WEBHOOK_URL (ntfy, Discord, Slack or JSON), at most once
+    per `every` seconds for the same message, with emails removed. The waitlist's own copy: it shares
+    no code with the product."""
+
+    def __init__(self, url: str, every: int = 1800, client: httpx.Client | None = None):
+        super().__init__(level=logging.ERROR)
+        self.url, self.every = url, every
+        self.client = client or httpx.Client(timeout=10)
+        self.last: dict[str, float] = {}
+        self.sent: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if not self.url or record.name.startswith(("httpx", "httpcore")):
+            return
+        key, t = f"{record.name}:{record.msg}", _time.monotonic()
+        if key in self.last and t - self.last[key] < self.every:
+            return
+        self.last[key] = t
+        text = _EMAIL.sub("<email>", record.getMessage().splitlines()[0])[:300]
+        if record.exc_info and record.exc_info[0]:
+            text += f" ({record.exc_info[0].__name__})"
+        self.send(text)
+
+    def send(self, text: str) -> None:
+        self.sent.append(text)
+        title = "Stash waitlist: " + text
+        host = _urlparse(self.url).hostname or ""
+        try:
+            if host.endswith("discord.com"):
+                self.client.post(self.url, json={"content": f"**{title}**"[:1900]})
+            elif host == "hooks.slack.com":
+                self.client.post(self.url, json={"text": f"*{title}*"})
+            elif host.startswith("ntfy."):
+                self.client.post(self.url, content=text.encode(), headers={"Title": "Stash waitlist", "Priority": "high"})
+            else:
+                self.client.post(self.url, json={"title": "Stash waitlist", "text": text})
+        except Exception:  # noqa: BLE001 - an alert must never take the service down
+            pass

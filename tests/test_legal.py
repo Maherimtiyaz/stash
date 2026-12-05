@@ -91,3 +91,10 @@ def test_deletion_steps_match_the_bot():
     assert account.CONFIRM_PHRASE == "DELETE MY STASH" and account.CONFIRM_MINUTES == 15
     assert "<code>DELETE MY STASH</code> within 15 minutes" in DELETION
     assert account.wants_deletion("delete my account") and account.wants_deletion("delete my data")
+
+
+def test_alerts_are_redacted_as_promised():
+    from app import monitor
+    assert "emails, Instagram IDs and tokens removed" in POLICY
+    out = monitor.redact("priya@example.com 1790000000000001 s_AbCdEf1234567890xyz")
+    assert "@" not in out and "1790000000000001" not in out and "s_AbCd" not in out

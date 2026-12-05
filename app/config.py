@@ -11,6 +11,10 @@ class Settings:
     ig_username: str = "stash"
     operator_name: str = ""     # who runs Stash, named on /privacy and /terms
     contact_email: str = ""     # where people send privacy and deletion requests
+    # Alerts when something breaks (app/monitor.py). Either or both; empty = alerts only go to the log.
+    alert_webhook_url: str = ""  # ntfy (https://ntfy.sh/your-topic), Discord, Slack or any JSON webhook
+    alert_email: str = ""        # needs SMTP set up
+    alert_every_minutes: int = 30  # the same problem alerts at most this often
     graph_version: str = "v21.0"
     admin_token: str = ""
     secret_key: str = "dev-secret"
@@ -54,6 +58,9 @@ class Settings:
             ig_username=e("IG_USERNAME", "stash"),
             operator_name=e("OPERATOR_NAME", "").strip(),
             contact_email=e("CONTACT_EMAIL", "").strip(),
+            alert_webhook_url=e("ALERT_WEBHOOK_URL", "").strip(),
+            alert_email=e("ALERT_EMAIL", "").strip(),
+            alert_every_minutes=int(e("ALERT_EVERY_MINUTES", "30")),
             graph_version=e("GRAPH_VERSION", "v21.0"),
             admin_token=e("ADMIN_TOKEN", ""),
             secret_key=e("SECRET_KEY", "dev-secret"),
