@@ -35,6 +35,9 @@ class Worker:
         self.max_attempts = max_send_attempts
         self._stop = threading.Event()
         self._next_housekeeping = 0.0
+        self.last_tick = time.monotonic()   # /healthz reports a stalled worker when this gets old
+        self.watchdog = None                # set by the app: runs the health checks and alerts
+        self._next_watch = time.monotonic() + 60
         self._thread: threading.Thread | None = None
 
     def process_saves(self, limit: int = 20) -> int:
@@ -112,7 +115,14 @@ class Worker:
             log.exception("housekeeping failed")
 
     def tick(self) -> None:
+        self.last_tick = time.monotonic()
         self.housekeeping()
+        if self.watchdog and time.monotonic() >= self._next_watch:
+            self._next_watch = time.monotonic() + 300   # every 5 minutes
+            try:
+                self.watchdog()
+            except Exception:
+                log.exception("health watchdog failed")
         if self.token_keeper:
             try:
                 self.token_keeper.maybe_refresh()

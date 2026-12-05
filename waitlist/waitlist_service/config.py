@@ -22,6 +22,7 @@ class Settings:
     joins_per_minute: int = 6                     # per visitor
     trust_proxy: bool = False                     # read the visitor's IP from X-Forwarded-For (behind Caddy)
     forget_after_days: int = 90                   # delete people's emails this long after they were invited
+    alert_webhook_url: str = ""                    # errors go here (ntfy, Discord, Slack or JSON webhook)
     env: str = "development"                      # "production" refuses weak settings
 
     @property
@@ -47,6 +48,7 @@ class Settings:
             joins_per_minute=int(e("WAITLIST_JOINS_PER_MINUTE", "6")),
             trust_proxy=e("WAITLIST_TRUST_PROXY", "0") == "1",
             forget_after_days=int(e("WAITLIST_FORGET_AFTER_DAYS", "90")),
+            alert_webhook_url=e("WAITLIST_ALERT_WEBHOOK_URL", "").strip(),
             env=e("WAITLIST_ENV", "development").strip().lower(),
         )
 

@@ -143,7 +143,7 @@ def test_admin_page_and_script(svc):
 def test_share_image_and_health(svc):
     c, _ = svc()
     assert c.get("/og.png").content[:8] == b"\x89PNG\r\n\x1a\n"
-    assert c.get("/waitlist/healthz").json() == {"ok": True, "email": False, "invites": False}
+    assert c.get("/waitlist/healthz").json() == {"ok": True, "database": "ok", "email": False, "invites": False}
 
 
 def test_production_refuses_unsafe_settings(tmp_path):
@@ -159,3 +159,17 @@ def test_settings_come_only_from_waitlist_variables(monkeypatch):
     monkeypatch.setenv("WAITLIST_SMTP_HOST", "smtp.waitlist.example")
     s = Settings.from_env()
     assert s.admin_token == "" and s.smtp_host == "smtp.waitlist.example"
+
+
+def test_health_fails_when_the_database_is_down_and_errors_alert(svc):
+    calls = []
+    c, _ = svc()
+    alerts = c.app.state.alerts
+    alerts.url = "https://ntfy.sh/stash-waitlist-test"
+    alerts.client = httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200)))
+    c.app.state.store.close()                     # the database goes away
+    r = c.get("/waitlist/healthz")
+    assert r.status_code == 503 and r.json()["database"] == "down"
+    assert alerts.sent == ["waitlist database can't be reached"] and calls[0].headers["title"] == "Stash waitlist"
+    c.get("/waitlist/healthz")                    # the same problem again within 30 minutes: no second alert
+    assert len(alerts.sent) == 1

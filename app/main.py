@@ -8,7 +8,7 @@ from fastapi import Body, Depends, FastAPI, Form, Header, HTTPException, Query, 
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pathlib import Path
 
-from . import legal, pages
+from . import legal, monitor, pages
 from .access import Access, AccessError
 from .api import build_router
 from .bot import Bot
@@ -58,6 +58,17 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
     reminders = Reminders(db, access, mailer, pusher, s.public_base_url, has_frontend)
     reminders.public_key = s.vapid_public_key
     worker = Worker(db, messenger, reminders=reminders, default_tz=s.default_timezone, token_keeper=token_keeper)
+    # Monitoring: ERROR logs and failing health checks become alerts (app/monitor.py).
+    alerter = monitor.Alerter(s.alert_webhook_url, mailer, s.alert_email, s.alert_every_minutes)
+    stash_log = logging.getLogger("stash")
+    for h in [h for h in stash_log.handlers if isinstance(h, monitor.AlertHandler)]:
+        stash_log.removeHandler(h)          # one app per process; tests make many
+    stash_log.addHandler(monitor.AlertHandler(alerter))
+
+    def health_report() -> dict:
+        return monitor.health(db, worker, token_keeper, s.worker_enabled)
+
+    worker.watchdog = lambda: monitor.watch(alerter, health_report())
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -71,6 +82,7 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
     app = FastAPI(title="Stash DM backend", lifespan=lifespan)
     app.state.settings, app.state.db, app.state.access = s, db, access
     app.state.bot, app.state.worker, app.state.messenger = bot, worker, messenger
+    app.state.alerter = alerter
     security.install(app, s)
     app.state.reminders, app.state.mailer, app.state.pusher = reminders, mailer, pusher
     app.state.library = library
@@ -210,6 +222,18 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
             return {"auto_refresh": False, "dry_run": True}
         return token_keeper.status()
 
+    @app.get("/api/admin/health", dependencies=[Depends(admin)])
+    def admin_health():
+        return {**health_report(), "alerts": {"configured": alerter.configured, "webhook": bool(s.alert_webhook_url),
+                                               "email": bool(s.alert_email)}, "recent": list(alerter.recent)}
+
+    @app.post("/api/admin/alerts/test", dependencies=[Depends(admin)])
+    def test_alert():
+        if not alerter.configured:
+            raise HTTPException(409, "No alert channel is set up: set ALERT_WEBHOOK_URL or ALERT_EMAIL.")
+        alerter.alert(f"test:{now()}", "Test alert", "If you can read this, alerts reach you.")
+        return {"sent": True}
+
     @app.get("/api/admin/waitlist", dependencies=[Depends(admin)])
     def waitlist():
         with db.connect() as c:
@@ -239,7 +263,19 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
 
     @app.get("/healthz")
     def health():
-        return JSONResponse({"ok": True, "dry_run": s.dry_run})
+        """For uptime monitors: 200 when all is well, 503 (with which check failed) when not."""
+        report = health_report()
+        return JSONResponse({**report, "dry_run": s.dry_run}, status_code=200 if report["ok"] else 503,
+                            headers={"Cache-Control": "no-store"})
+
+    @app.middleware("http")
+    async def report_crashes(request: Request, call_next):
+        try:
+            return await call_next(request)
+        except Exception:
+            route = request.scope.get("route")
+            log.exception("unhandled error on %s %s", request.method, getattr(route, "path", "?"))
+            raise
 
     return app
 

@@ -122,6 +122,8 @@ ADMIN_HTML = page("Stash admin", """
   </div>
   <div class='card'><h2>Invites</h2><div class='scroll'><table id='inv'></table></div></div>
   <div class='card'><h2>Members</h2><div class='scroll'><table id='users'></table></div></div>
+  <div class='card'><h2>Health</h2><p id='health' class='muted'>Checking…</p><ul id='recent' class='muted' style='margin:8px 0 0;padding-left:18px'></ul>
+    <button id='testalert' type='button' class='ghost' style='margin-top:10px'>Send a test alert</button> <span id='alertmsg' class='muted'></span></div>
   <div class='card'><h2>Instagram token</h2><p id='tokstat' class='muted'>Checking…</p></div>
   <div class='card'><h2>Waitlist</h2><p class='muted'>People who DMed @stash without an invite and replied WAITLIST.</p><div class='scroll'><table id='wait'></table></div></div>
 </div>
@@ -135,7 +137,12 @@ async function tokenStatus(){try{const k=await api('/api/admin/instagram-token')
  $('tokstat').innerHTML=!k.auto_refresh?'Dry run: no IG_ACCESS_TOKEN set, so replies are only logged.'
   :`Valid for <b>${k.days_left} more days</b> (until ${esc(k.expires_at.slice(0,10))}). Refreshed automatically every week${k.refreshed_at?`; last on ${esc(k.refreshed_at.slice(0,10))}`:'; first refresh 7 days after it was added'}.`
   +(k.last_error?`<br><span class=err>Last refresh failed: ${esc(k.last_error)}</span>`:'')}catch(e){$('tokstat').textContent=e.message}}
-async function load(){tokenStatus();
+const SAY={ok:'ok',down:'down',stuck:'stuck',late:'late',stalled:'stalled',expiring:'expiring',off:'off',unknown:'unknown'};
+async function healthStatus(){try{const h=await api('/api/admin/health');
+ $('health').innerHTML=(h.ok?'<span class=ok>All good.</span> ':'<span class=err>Something needs attention.</span> ')+Object.entries(h.checks).map(([k,v])=>`${esc(k.replace('_',' '))}: <b class="${v==='ok'||v==='off'?'ok':'err'}">${esc(SAY[v]||v)}</b>`).join(' · ')
+  +'<br>'+(h.alerts.configured?`Alerts go to ${[h.alerts.webhook&&'your webhook',h.alerts.email&&'email'].filter(Boolean).join(' and ')}.`:'<span class=err>No alert channel set up yet (ALERT_WEBHOOK_URL or ALERT_EMAIL).</span>');
+ $('recent').innerHTML=h.recent.slice(0,8).map(r=>`<li><span class=mono>${esc(r.at.slice(5,16).replace('T',' '))}</span> ${esc(r.title)}</li>`).join('')}catch(e){$('health').textContent=e.message}}
+async function load(){tokenStatus();healthStatus();
  const [inv,users,wait]=await Promise.all([api('/api/admin/invites'),api('/api/admin/users'),api('/api/admin/waitlist')]);
  $('inv').innerHTML='<tr><th>Code</th><th>For</th><th>Used</th><th>Expires</th><th>Link</th><th></th></tr>'+inv.map(i=>`<tr><td class=mono>${esc(i.code)}</td><td>${esc(i.note)}</td><td>${i.uses}/${i.max_uses}</td><td class=mono>${esc((i.expires_at||'never').slice(0,10))}</td><td class=mono style="font-size:.75rem">${esc(i.url)}</td><td>${i.revoked?'<span class=pill>cancelled</span>':`<button class=ghost data-rv="${esc(i.code)}">Cancel</button>`}</td></tr>`).join('');
  $('users').innerHTML='<tr><th>Name</th><th>Instagram</th><th>Saves</th><th>Invite</th><th>Status</th><th></th></tr>'+users.map(u=>`<tr><td>${esc(u.name)}</td><td>${u.igsid?'<span class=ok>linked</span>':'<span class=muted>not linked</span>'}</td><td>${u.saves}</td><td class=mono>${esc(u.invite_code)}</td><td>${esc(u.status)}</td><td><button class=ghost data-u="${u.id}" data-s="${u.status==='active'?'revoked':'active'}">${u.status==='active'?'Turn off':'Turn on'}</button></td></tr>`).join('');
@@ -149,5 +156,6 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
 $('create').onclick=async()=>{const j=await api('/api/admin/invites',{method:'POST',body:JSON.stringify({note:$('note').value,max_uses:+$('uses').value||1,expires_in_days:+$('days').value||null})});
  $('newlink').textContent='Send this link: '+j.url;$('note').value='';load()};
 async function signin(){TOKEN=$('tok').value||TOKEN;try{await load();try{sessionStorage.setItem('stash_admin',TOKEN)}catch(e){}$('login').hidden=true;$('app').hidden=false}catch(e){$('lerr').textContent=e.message}}
+$('testalert').onclick=async()=>{try{await api('/api/admin/alerts/test',{method:'POST'});$('alertmsg').textContent='Sent. Check your phone or inbox.'}catch(e){$('alertmsg').textContent=e.message.includes('No alert')?'Set ALERT_WEBHOOK_URL or ALERT_EMAIL first.':e.message}};
 $('go').onclick=signin;if(TOKEN)signin();
 </script>""", wide=True)
