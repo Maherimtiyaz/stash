@@ -171,6 +171,8 @@ Type these to @stash in the same message as a reel, or right after it (Instagram
 | `note: book 2 days ahead` | Keeps a note. Other text sent with a reel is kept as its note too |
 | `find pasta` | On its own: replies with the 3 best matches and links |
 | `help` | Lists all of this |
+| `human` | Hands the chat to a person: the operator is alerted, and the bot stays quiet to text for 12 hours (reels are still saved), or until `bot` |
+| `delete my account` | Then `DELETE MY STASH` within 15 minutes: deletes the account and everything in it |
 
 Combine freely: `#goa-trip remind sat 7pm note: 3rd café has the view`. The reply says what happened: `Saved to Travel ✓ · pile “Goa trip” · reminder Sat 28 Nov, 19:00 · note saved`. Re-sending a saved reel with commands updates it. Times are read in the member's time zone, which the web app sends with every request (`X-Timezone`) and the server remembers for DMs and reminders (`DEFAULT_TIMEZONE` until then). An unreadable time gets a reply with examples instead of a guess. Parsing is plain keyword rules in `app/commands.py`.
 
@@ -249,6 +251,10 @@ All of this is in `app/monitor.py`. Setup steps are in [GO_LIVE.md](GO_LIVE.md#6
   - The worker runs the health checks every 5 minutes.
 - **Admin page:** a **Health** card shows the checks, the last alerts, and a **Send a test alert** button.
 - **Backups:** `deploy/backup.sh` pings `BACKUP_PING_URL` (e.g. healthchecks.io) on success, and `/fail` on failure.
+
+## Meta App Review
+
+[docs/APP_REVIEW.md](docs/APP_REVIEW.md) is the kit for going beyond testers: the checklist, reviewer instructions, a screencast script, paste-ready text for each permission, data-handling answers and fixes for common rejections. `docs/app-icon-1024.png` is the app icon Meta asks for.
 
 ## Privacy, terms and deleting your data
 

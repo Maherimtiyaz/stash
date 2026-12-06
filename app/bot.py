@@ -20,8 +20,15 @@ HELP = (
     "done / skip → mark it tried / not for me\n"
     "note: … → keep a note (other text with a reel is kept as a note)\n"
     "find pasta → search your stash · LIBRARY → open the app\n"
-    "delete my account → delete your account and every save"
+    "delete my account → delete your account and every save\n"
+    "human → talk to a person"
 )
+# Meta requires a way to reach a human. "human" hands the chat to the operator: they're alerted, and
+# the bot stays quiet to plain text in that chat for HANDOFF_HOURS (reels still get saved), or until "bot".
+HUMAN_WORDS = {"human", "a human", "person", "a person", "agent", "support", "talk to a human", "talk to a person",
+               "talk to someone", "speak to a human", "speak to a person", "real person"}
+RESUME_WORDS = {"bot", "back to bot", "resume"}
+HANDOFF_HOURS = 12
 RECENT = timedelta(minutes=15)       # follow-up commands apply to a save this fresh
 COMMENT = timedelta(minutes=2)        # plain text this soon after a reel is the comment typed with it
 INVITE_ONLY = (
@@ -35,6 +42,7 @@ class Bot:
                  library=None, default_tz: str = "UTC"):
         self.db = db
         self.access = access
+        self.alerter = None   # set by the app (app/monitor.py): tells the operator when someone asks for a person
         self.base = public_base_url
         self.username = ig_username
         self.app_path = app_path
@@ -62,11 +70,22 @@ class Bot:
             c.execute("INSERT INTO seen_messages(mid, seen_at) VALUES (%s,%s)", (msg.mid, now()))
 
         user = self.access.user_for_igsid(msg.sender)
+        if user is not None:
+            # Instagram lets the bot message this person for 24 hours after this (used for reminders).
+            with self.db.tx() as c:
+                c.execute("UPDATE ig_accounts SET last_message_at = %s WHERE igsid = %s", (now(), msg.sender))
+        said = " ".join("".join(ch for ch in msg.text.lower() if ch.isalnum() or ch.isspace()).split())
+        if not msg.shares and said in HUMAN_WORDS:
+            return self._handoff(msg)
+        if not msg.shares and said in RESUME_WORDS and self._with_human(msg.sender):
+            with self.db.tx() as c:
+                c.execute("DELETE FROM handoffs WHERE igsid = %s", (msg.sender,))
+                self.reply(c, msg.sender, "I'm back. Send me a reel any time, or type help.")
+            return "bot-resumed"
+        if not msg.shares and self._with_human(msg.sender):
+            return "with-human"          # a person is handling this chat: the bot doesn't talk over them
         if user is None:
             return self._handle_stranger(msg)
-        # Instagram lets the bot message this person for 24 hours after this (used for reminders).
-        with self.db.tx() as c:
-            c.execute("UPDATE ig_accounts SET last_message_at = %s WHERE igsid = %s", (now(), msg.sender))
         if user["status"] != "active":
             with self.db.tx() as c:
                 self.reply(c, msg.sender, "Your Stash access is turned off. Reach out to the person who invited you.")
@@ -106,6 +125,25 @@ class Bot:
                 f"From now on, send me any reel and I'll file it.\nYour library{self.link_note}: {url}",
             )
         return "linked"
+
+    # ---------- talking to a person ----------
+    def _with_human(self, igsid: str) -> bool:
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=HANDOFF_HOURS)).isoformat(timespec="seconds")
+        with self.db.connect() as c:
+            return bool(c.execute("SELECT 1 FROM handoffs WHERE igsid = %s AND requested_at > %s", (igsid, cutoff)).fetchone())
+
+    def _handoff(self, msg: Incoming) -> str:
+        with self.db.tx() as c:
+            c.execute("INSERT INTO handoffs(igsid, requested_at) VALUES (%s,%s) "
+                      "ON CONFLICT (igsid) DO UPDATE SET requested_at = excluded.requested_at", (msg.sender, now()))
+            self.reply(c, msg.sender, "Got it. A person from Stash will reply right here, usually within a day. "
+                                      "I'll stay quiet in this chat until then (reels you send are still saved). "
+                                      "Type bot to switch me back on.")
+        if self.alerter is not None:
+            self.alerter.alert(f"handoff:{msg.sender}", "Someone asked to talk to a person on Instagram",
+                               "Open the Stash account's inbox in the Instagram app and reply in that chat. "
+                               "Instagram allows replies for 24 hours after their message (7 days with the Human Agent tag).")
+        return "handed-to-human"
 
     # ---------- deleting an account from Instagram: ask, then confirm ----------
     def _deletion(self, user: dict, msg: Incoming, text: str) -> str:

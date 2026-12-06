@@ -62,6 +62,7 @@ def delete(db: Database, user_id: int) -> dict:
         if ig:
             c.execute("DELETE FROM outbox WHERE igsid = %s", (ig["igsid"],))
             c.execute("DELETE FROM waitlist WHERE igsid = %s", (ig["igsid"],))
+            c.execute("DELETE FROM handoffs WHERE igsid = %s", (ig["igsid"],))
             c.execute("DELETE FROM ig_accounts WHERE user_id = %s", (user_id,))
         c.execute("DELETE FROM users WHERE id = %s", (user_id,))
         # A single-use invite's note often names the person ("waitlist: priya@…"). Shared invites are left alone.
@@ -74,6 +75,7 @@ def forget_stranger(db: Database, igsid: str) -> None:
     with db.tx() as c:
         c.execute("DELETE FROM waitlist WHERE igsid = %s", (igsid,))
         c.execute("DELETE FROM outbox WHERE igsid = %s", (igsid,))
+        c.execute("DELETE FROM handoffs WHERE igsid = %s", (igsid,))
 
 
 def wants_deletion(text: str) -> bool:
@@ -104,4 +106,5 @@ def purge_old(db: Database, days: int = 30) -> int:
     with db.tx() as c:
         n = c.execute("DELETE FROM seen_messages WHERE seen_at < %s", (cutoff,)).rowcount
         n += c.execute("DELETE FROM outbox WHERE status <> 'pending' AND created_at < %s", (cutoff,)).rowcount
+        n += c.execute("DELETE FROM handoffs WHERE requested_at < %s", (cutoff,)).rowcount
     return n

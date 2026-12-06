@@ -69,6 +69,7 @@ def create_app(settings: Settings | None = None, messenger: Messenger | None = N
         return monitor.health(db, worker, token_keeper, s.worker_enabled)
 
     worker.watchdog = lambda: monitor.watch(alerter, health_report())
+    bot.alerter = alerter
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

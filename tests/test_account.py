@@ -126,3 +126,32 @@ def test_housekeeping_forgets_old_message_ids_and_sent_replies(api):
     assert account.purge_old(app.state.db) > 0
     assert count(app, "SELECT COUNT(*) FROM seen_messages") == 0
     assert count(app, "SELECT COUNT(*) FROM outbox") == 1          # pending messages are never dropped
+
+
+def test_human_handoff_quiets_the_bot_and_alerts(dm):
+    client, app, say = dm
+    hook = []
+    app.state.alerter.url, app.state.alerter._q = "https://example.com/hook", None
+    app.state.alerter._send = lambda title, detail: hook.append(title)
+    outcome, reply = say("Talk to a human!")
+    assert outcome == "handed-to-human" and "A person from Stash will reply" in reply
+    assert hook == ["Someone asked to talk to a person on Instagram"]
+    # While a person handles the chat, the bot doesn't answer plain text, but reels are still saved.
+    assert send(client, build(ALICE, "text", "hello?")).json()["outcomes"] == ["with-human"]
+    assert send(client, build(ALICE, "reel", "Saved during handoff")).json()["outcomes"] == ["queued"]
+    drain(app, app.state.messenger)                         # the reel's own "Saved" reply
+    outcome, reply = say("bot")
+    assert outcome == "bot-resumed" and "I'm back" in reply
+    assert say("help")[0] == "help"
+
+
+def test_handoff_expires_and_works_for_strangers(dm):
+    client, app, say = dm
+    assert say("human", sender=BOB)[0] == "handed-to-human"
+    assert send(client, build(BOB, "text", "anyone there")).json()["outcomes"] == ["with-human"]
+    with app.state.db.tx() as c:
+        c.execute("UPDATE handoffs SET requested_at = %s", ((datetime.now(timezone.utc) - timedelta(hours=13)).isoformat(),))
+    assert send(client, build(BOB, "text", "anyone there")).json()["outcomes"] == ["invite-only"]
+    say("human", sender=BOB)
+    account.forget_stranger(app.state.db, BOB)              # deleting a stranger's data clears the handoff too
+    assert count(app, "SELECT COUNT(*) FROM handoffs WHERE igsid = %s", BOB) == 0
