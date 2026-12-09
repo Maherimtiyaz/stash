@@ -100,7 +100,7 @@ sh deploy/deploy.sh
 
 The first build takes a few minutes. Then open `https://YOUR_ADDRESS/healthz` in a browser. It should show `{"ok":true,"dry_run":true}` with a padlock. `dry_run` means replies are only logged until step 4 adds the token.
 
-`https://YOUR_ADDRESS/` should show the home page with the waitlist form.
+`https://YOUR_ADDRESS/` should show the home page with the waitlist form. That's the link to put in your X and LinkedIn posts: its share image shows up in the link preview.
 
 If something doesn't load, run `docker compose -f deploy/docker-compose.yml logs --tail 50`. A "refusing to start in production" message lists exactly which value to fix, in `deploy/.env` (product) or `deploy/waitlist.env` (waitlist). A "password authentication failed" message means a password in a `DATABASE_URL` doesn't match `deploy/postgres.env`.
 
