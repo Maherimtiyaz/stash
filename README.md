@@ -2,6 +2,18 @@
 
 Invite-only app for organising saved Instagram reels. People send reels to **@stash** in DMs; Stash files them, replies "Saved to Recipes ✓", and gives each member a web app to search, rediscover, pin and plan their saves.
 
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [docs/go-live.html](docs/go-live.html) | Taking Stash live and starting to use it: an interactive checklist (open it in a browser) |
+| [GO_LIVE.md](GO_LIVE.md) | The same steps as plain text |
+| [docs/OVERVIEW.md](docs/OVERVIEW.md) | What Stash is, and how to run and adapt your own copy |
+| [docs/DESIGN.md](docs/DESIGN.md) | Goals, decisions and trade-offs, product and brand design, risks |
+| [docs/TECHNICAL.md](docs/TECHNICAL.md) | Architecture, components, data model, flows, security, configuration, operations, testing |
+| [docs/APP_REVIEW.md](docs/APP_REVIEW.md) | Meta App Review kit |
+
 ## What's in here
 
 | File | Job |

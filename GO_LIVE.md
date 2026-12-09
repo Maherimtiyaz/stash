@@ -1,5 +1,7 @@
 # Going live
 
+**Prefer a checklist?** Open [docs/go-live.html](docs/go-live.html) in a browser: the same steps and more, with tick-boxes that remember your progress and commands filled in with your own address.
+
 This takes Stash from your laptop to a real server, connected to a real Instagram account. You'll need about an hour, mostly waiting on sign-ups. Each step says where to click and what to copy.
 
 **What it costs:** nothing, on Oracle Cloud's Always Free server. Email reminders are free on Brevo or Resend's free plans.
@@ -74,6 +76,7 @@ It prints three groups, one per file. Keep the output open, and save it in your 
    - Paste the lines under `---- deploy/.env`: `DATABASE_URL`, `SECRET_KEY`, `ADMIN_TOKEN` (your admin login), `IG_VERIFY_TOKEN`, `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY` and `APP_ENV`.
    - `STASH_DOMAIN`: your address, e.g. `140-238-1-2.sslip.io`.
    - `PUBLIC_BASE_URL`: the same address with `https://` in front.
+   - `VAPID_SUBJECT`: `mailto:` plus your email. Push services contact it if something goes wrong.
    - `IG_APP_SECRET`: from step 2.
    - `IG_USERNAME`: your handle without the @.
    - `OPERATOR_NAME`: your name or your company's. It's shown on the privacy policy and terms as who runs Stash.
