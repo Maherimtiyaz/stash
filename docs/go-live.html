@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stash Go-Live</title>
+<meta name="claude:search" content="A step-by-step checklist for taking Stash live: the Instagram account, the Meta app, a free Oracle Cloud server, the webhook, a first real test, monitoring, email, the legal pages, and starting to use it. Each step has tick-boxes that remember progress, copyable commands filled in with your own address and handle, and a check for whether it worked. Dark and warm, like a route map with stations that light up.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* VOICE everyday-work: a field guide you follow with a terminal open, calm and exact
+   IDEA a transit line: ten stations from "Before you start" to "Start using it", each lit when its steps are ticked
+   PICTURE the route itself, drawn large under the title, with the count of steps done
+   COLOUR Stash after dark: ink ground, cream type, tangerine for done/current, sun yellow for checks
+   TYPE Unbounded (Stash's display face) + DM Sans, JetBrains Mono for commands
+   LAYOUT laptop: title + your-values panel on top, route full width, then phases in one column with a sticky phase list; phone: title, route as a 2-row grid, values, phases */
+:root{color-scheme:light dark;--bg:light-dark(#fff1e6,#161011);--card:light-dark(#ffffff,#211819);--ink:light-dark(#1a1014,#fff1e6);--soft:light-dark(#5e4a45,#c9b3aa);--line:light-dark(#e8d6c8,#3a2e2f);--hot:#ff5a1f;--sun:light-dark(#b07800,#ffc83d);--sunbg:light-dark(#fff3cf,#2a2210);--code:light-dark(#f6e9dd,#120d0e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "DM Sans",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:Unbounded,"Arial Black",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:900}
+h2{font-size:clamp(22px,3vw,30px);font-weight:900}
+h3{font-size:17px;font-weight:700;letter-spacing:-.01em}
+a{color:var(--hot)}
+.star{color:var(--hot)}
+.top{display:grid;gap:28px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+.lede{font-size:18px;color:var(--soft);margin:14px 0 0;max-width:36em}
+.facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:15px}
+.facts b{color:var(--ink)}.facts span{color:var(--soft)}
+.vals{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:18px 20px}
+.vals h3{margin-bottom:4px}.vals p{margin:0 0 12px;color:var(--soft);font-size:14px}
+.vals label{display:grid;gap:4px;font-size:14px;font-weight:600;margin-top:10px}
+.vals input{font:16px "DM Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;width:100%}
+.vals input:focus{outline:2px solid var(--hot);outline-offset:1px}
+.route{margin-top:30px;background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:22px 18px 16px}
+.route-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:0 6px 14px}
+.count{font-family:Unbounded,system-ui,sans-serif;font-weight:900;font-size:clamp(28px,4vw,40px)}
+.count small{font:600 15px "DM Sans",system-ui,sans-serif;color:var(--soft);margin-left:8px}
+.reset{font:600 14px "DM Sans",system-ui,sans-serif;background:none;border:1.5px solid var(--line);color:var(--soft);border-radius:999px;padding:6px 14px;cursor:pointer}
+.stops{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));position:relative}
+.stops::before{content:"";position:absolute;left:5%;right:5%;top:21px;height:6px;border-radius:3px;background:var(--line)}
+.stops .fill{position:absolute;left:5%;top:21px;height:6px;border-radius:3px;background:var(--hot);width:0;transition:width .4s}
+.stop{position:relative;text-align:center;padding:0 2px}
+.stop a{text-decoration:none;color:inherit;display:grid;justify-items:center;gap:6px}
+.dot{width:48px;height:48px;border-radius:50%;background:var(--card);border:5px solid var(--line);display:grid;place-items:center;font:900 15px Unbounded,system-ui,sans-serif;color:var(--soft);position:relative}
+.stop.done .dot{background:var(--hot);border-color:var(--hot);color:#fff}
+.stop.now .dot{border-color:var(--hot);color:var(--hot)}
+.stop .nm{font-size:13px;font-weight:600;line-height:1.25}
+.stop .ct{font-size:12px;color:var(--soft)}
+.main{display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px;align-items:start}
+.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);display:grid;gap:2px;font-size:14px}
+.toc a{color:var(--soft);text-decoration:none;padding:6px 10px;border-radius:8px;display:flex;justify-content:space-between;gap:8px}
+.toc a:hover{background:var(--card);color:var(--ink)}
+.toc a.done{color:var(--ink)}.toc a.done::after{content:"\2713";color:var(--hot);font-weight:700}
+.phase{border-top:1.5px solid var(--line);padding:34px 0 6px;scroll-margin-top:12px}
+.phase:first-child{border-top:0;padding-top:0}
+.ph-head{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.ph-n{font:900 15px Unbounded,system-ui,sans-serif;color:var(--hot)}
+.ph-meta{font-size:14px;color:var(--soft)}
+.ph-why{color:var(--soft);margin:8px 0 14px;max-width:44em}
+.tasks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.task{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px 14px 14px;display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 12px}
+.task.ok{border-color:color-mix(in srgb,var(--hot) 45%,var(--line))}
+.task input[type=checkbox]{appearance:none;width:26px;height:26px;border:2px solid var(--line);border-radius:8px;margin:1px 0 0;cursor:pointer;display:grid;place-items:center;background:var(--bg)}
+.task input[type=checkbox]:checked{background:var(--hot);border-color:var(--hot)}
+.task input[type=checkbox]:checked::after{content:"\2713";color:#fff;font-weight:800;font-size:16px}
+.task input[type=checkbox]:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.t-title{font-weight:700;cursor:pointer}
+.task.ok .t-title{text-decoration:line-through;text-decoration-color:var(--hot);text-decoration-thickness:2px}
+.t-body{grid-column:2;color:var(--ink);font-size:15.5px}
+.t-body p{margin:6px 0}.t-body ul,.t-body ol{margin:6px 0;padding-left:20px}.t-body li{margin:3px 0}
+.check{margin-top:8px;background:var(--sunbg);border-radius:10px;padding:8px 12px;font-size:14.5px}
+.check b{color:var(--sun)}
+.warn{margin-top:8px;border-left:3px solid var(--hot);padding:4px 0 4px 12px;font-size:14.5px;color:var(--soft)}
+code{font:500 .88em "JetBrains Mono",ui-monospace,monospace;background:var(--code);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+.cmd{position:relative;margin:8px 0}
+.cmd pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:12px;padding:12px 76px 12px 14px;overflow-x:auto;font:500 13.5px/1.55 "JetBrains Mono",ui-monospace,monospace;white-space:pre}
+.cmd button{position:absolute;top:8px;right:8px;font:600 13px "DM Sans",system-ui,sans-serif;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
+.cmd button.yes{background:var(--hot);border-color:var(--hot);color:#fff}
+.v{color:var(--hot);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:6px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600}
+.foot{color:var(--soft);font-size:14px}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}.main{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+@media(max-width:720px){.stops{grid-template-columns:repeat(5,minmax(0,1fr));row-gap:18px}.stops::before,.stops .fill{display:none}.dot{width:42px;height:42px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){.stops .fill{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Take Stash live <span class="star">&#10022;</span></h1>
+      <p class="lede">Every step from nothing to friends saving reels with @<span class="v" data-v="handle">stash</span>, in order. Tick each one as you go: this page remembers where you are. Every command fills in with what you type into "Your details".</p>
+      <div class="facts"><span><b>Time:</b> about 2 hours, mostly sign-ups</span><span><b>Cost:</b> free (Oracle Always Free, free monitoring)</span><span><b>You need:</b> a laptop with a terminal, your phone, a Facebook account, a card to verify Oracle</span></div>
+    </div>
+    <form class="vals" id="vals" autocomplete="off">
+      <h3>Your details</h3>
+      <p>They fill in the commands below and stay in this browser. Never type a password or secret here.</p>
+      <label for="v-ip">Server public IP (from step 3)<input id="v-ip" name="ip" placeholder="140.238.1.2" inputmode="decimal"></label>
+      <label for="v-addr">Your address (sslip.io or your domain)<input id="v-addr" name="addr" placeholder="140-238-1-2.sslip.io"></label>
+      <label for="v-handle">Instagram handle, without @<input id="v-handle" name="handle" placeholder="stash"></label>
+      <label for="v-key">Path to your SSH private key on your laptop<input id="v-key" name="key" placeholder="~/Downloads/ssh-key.key"></label>
+    </form>
+  </div>
+
+  <div class="route" aria-label="Progress">
+    <div class="route-head"><div class="count" id="count">0 / 0<small>steps done</small></div><button class="reset" id="reset" type="button">Start over</button></div>
+    <ol class="stops" id="stops"><li class="fill" id="fill" aria-hidden="true"></li></ol>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap main">
+  <nav class="toc" id="toc" aria-label="Phases"></nav>
+  <div id="phases">
+
+<section class="phase" id="p0" data-name="Before you start">
+  <div class="ph-head"><span class="ph-n">0</span><h2>Before you start</h2><span class="ph-meta">10 min</span></div>
+  <p class="ph-why">Gather what the next steps ask for, so you don't stop halfway.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p0a"><input type="checkbox" id="c-p0a"><label class="t-title" for="c-p0a">Have the accounts and tools ready</label>
+      <div class="t-body"><ul>
+        <li><b>A Facebook account</b> to own the Meta developer app.</li>
+        <li><b>A card</b> for Oracle Cloud's identity check. Always Free resources aren't charged.</li>
+        <li><b>A terminal</b>: Terminal on Mac, or PowerShell on Windows (it has <code>ssh</code> built in).</li>
+        <li><b>A password manager</b>, or one safe note, for the secrets you'll generate. You'll copy them only once.</li>
+        <li><b>Your phone with Instagram</b>, plus a second Instagram account (a friend's or a spare) to test from. You can't DM your own account.</li>
+      </ul></div></li>
+    <li class="task" data-id="p0b"><input type="checkbox" id="c-p0b"><label class="t-title" for="c-p0b">Know the three rules for secrets</label>
+      <div class="t-body"><ul>
+        <li>Secrets live only in three files on the server: <code>deploy/.env</code>, <code>deploy/waitlist.env</code> and <code>deploy/postgres.env</code>.</li>
+        <li>Never paste one into a chat (including with Claude), an issue, a commit or this page.</li>
+        <li>If one leaks, make a new one and restart (the "If something goes wrong" table at the end shows how).</li>
+      </ul></div></li>
+    <li class="task" data-id="p0c"><input type="checkbox" id="c-p0c"><label class="t-title" for="c-p0c">Close the old waitlist pull request</label>
+      <div class="t-body"><p>GitHub shows <a href="https://github.com/Maherimtiyaz/stash/pull/10">pull request #10</a> as open again. It's the old version that put the waitlist inside the product, replaced by #11. Close it without merging: merging it would undo the separation.</p></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p1" data-name="Instagram account">
+  <div class="ph-head"><span class="ph-n">1</span><h2>The Instagram account</h2><span class="ph-meta">10 min, in the Instagram app</span></div>
+  <p class="ph-why">This is the account people DM their reels to.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p1a"><input type="checkbox" id="c-p1a"><label class="t-title" for="c-p1a">Pick and create the handle</label>
+      <div class="t-body"><p>Create the account people will message, e.g. <code>@stash</code>. If it's taken, try <code>@stash.saves</code> or <code>@getstash</code>. Then type the handle into "Your details" at the top.</p></div></li>
+    <li class="task" data-id="p1b"><input type="checkbox" id="c-p1b"><label class="t-title" for="c-p1b">Switch it to a professional account</label>
+      <div class="t-body"><p><b>Settings → Account type and tools → Switch to professional account.</b> Choose Business or Creator: either works. Add a profile picture (the star icon in <code>docs/app-icon-1024.png</code> works) and a bio like "DM me any reel. I'll save it for you."</p></div></li>
+    <li class="task" data-id="p1c"><input type="checkbox" id="c-p1c"><label class="t-title" for="c-p1c">Allow apps to read its messages</label>
+      <div class="t-body"><p><b>Settings → Messages and story replies → Message controls → Connected tools → Allow access to messages:</b> on.</p>
+      <div class="warn">Without this, Instagram never tells Stash about DMs. It's the most common reason "nothing arrives".</div></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p2" data-name="Meta app">
+  <div class="ph-head"><span class="ph-n">2</span><h2>The Meta app, first half</h2><span class="ph-meta">10 min, on a computer</span></div>
+  <p class="ph-why">You need one value from here before the server will start: the app secret. You'll come back for the rest in step 4.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p2a"><input type="checkbox" id="c-p2a"><label class="t-title" for="c-p2a">Create the app</label>
+      <div class="t-body"><p>Go to <a href="https://developers.facebook.com">developers.facebook.com</a> and log in with the Facebook account that will own it. Accept the developer terms if asked. Then <b>My Apps → Create app</b>, choose the use case <b>Manage messaging &amp; content on Instagram</b>, and name it "Stash".</p></div></li>
+    <li class="task" data-id="p2b"><input type="checkbox" id="c-p2b"><label class="t-title" for="c-p2b">Copy the Instagram app secret</label>
+      <div class="t-body"><p>Open the app's <b>API setup with Instagram login</b> page and copy the <b>Instagram app secret</b> into your password manager. It becomes <code>IG_APP_SECRET</code>.</p>
+      <div class="warn">If the page shows both a Facebook and an Instagram app secret, use the Instagram one. Webhook signatures are checked with it.</div>
+      <p>Leave this tab open.</p></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p3" data-name="Server">
+  <div class="ph-head"><span class="ph-n">3</span><h2>The server</h2><span class="ph-meta">40 min, Oracle Cloud + your terminal</span></div>
+  <p class="ph-why">One always-on machine runs everything: Postgres, the product, the waitlist, and Caddy for HTTPS.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p3a"><input type="checkbox" id="c-p3a"><label class="t-title" for="c-p3a">Sign up for Oracle Cloud</label>
+      <div class="t-body"><p>Sign up at <a href="https://www.oracle.com/cloud/free/">oracle.com/cloud/free</a>. Pick a <b>home region</b> near your users, e.g. India West (Mumbai) or India South (Hyderabad). You can't change it later.</p></div></li>
+    <li class="task" data-id="p3b"><input type="checkbox" id="c-p3b"><label class="t-title" for="c-p3b">Create the virtual machine</label>
+      <div class="t-body"><p><b>Compute → Instances → Create instance:</b></p><ul>
+        <li><b>Image:</b> Canonical Ubuntu 24.04.</li>
+        <li><b>Shape:</b> Ampere → VM.Standard.A1.Flex, 1 OCPU and 6 GB. If it says "out of capacity", try again later or pick VM.Standard.E2.1.Micro (also free).</li>
+        <li><b>SSH keys:</b> "Generate a key pair for me" → <b>download the private key</b>. Put its path in "Your details".</li>
+      </ul><p>Create it, then copy the <b>Public IP address</b> into "Your details".</p></div></li>
+    <li class="task" data-id="p3c"><input type="checkbox" id="c-p3c"><label class="t-title" for="c-p3c">Open ports 80 and 443 in Oracle's network</label>
+      <div class="t-body"><p>On the instance page: click the <b>subnet</b> → its <b>Security list</b> → <b>Add ingress rules</b>. Source CIDR <code>0.0.0.0/0</code>, protocol TCP, destination port <code>80</code>. Then add a second rule for <code>443</code>.</p></div></li>
+    <li class="task" data-id="p3d"><input type="checkbox" id="c-p3d"><label class="t-title" for="c-p3d">Choose your address</label>
+      <div class="t-body"><p>No domain? Use your IP with dashes plus <code>.sslip.io</code>. It gets real HTTPS with nothing to buy: for <code>140.238.1.2</code> it's <code>140-238-1-2.sslip.io</code>. "Your details" fills it in from your IP. You can move to your own domain later: point its DNS A record at the IP and change the two lines in <code>deploy/.env</code>.</p></div></li>
+    <li class="task" data-id="p3e"><input type="checkbox" id="c-p3e"><label class="t-title" for="c-p3e">Connect from your laptop</label>
+      <div class="t-body"><p>Lock the key file (Mac or Linux only), then connect. Type <code>yes</code> the first time it asks about the fingerprint.</p>
+      <div class="cmd"><pre>chmod 600 <span data-v="key">~/Downloads/ssh-key.key</span></pre></div>
+      <div class="cmd"><pre>ssh -i <span data-v="key">~/Downloads/ssh-key.key</span> ubuntu@<span data-v="ip">140.238.1.2</span></pre></div>
+      <div class="check"><b>Worked if</b> the prompt changes to <code>ubuntu@…</code>.</div></div></li>
+    <li class="task" data-id="p3f"><input type="checkbox" id="c-p3f"><label class="t-title" for="c-p3f">Give the server read access to the code</label>
+      <div class="t-body"><p>The repository is private. On the server, make a key:</p>
+      <div class="cmd"><pre>ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 &amp;&amp; cat ~/.ssh/id_ed25519.pub</pre></div>
+      <p>On GitHub: <a href="https://github.com/Maherimtiyaz/stash/settings/keys">the repo → Settings → Deploy keys → Add deploy key</a>. Paste the line it printed, call it "Oracle server", and leave <b>Allow write access</b> off.</p></div></li>
+    <li class="task" data-id="p3g"><input type="checkbox" id="c-p3g"><label class="t-title" for="c-p3g">Download Stash and prepare the machine</label>
+      <div class="t-body"><p>Type <code>yes</code> when it asks about github.com's fingerprint. The script installs Docker and opens the firewall.</p>
+      <div class="cmd"><pre>git clone git@github.com:Maherimtiyaz/stash.git ~/stash &amp;&amp; cd ~/stash &amp;&amp; sh deploy/server-setup.sh</pre></div>
+      <p>Then log out and back in, so Docker works without <code>sudo</code>:</p>
+      <div class="cmd"><pre>exit</pre></div>
+      <div class="cmd"><pre>ssh -i <span data-v="key">~/Downloads/ssh-key.key</span> ubuntu@<span data-v="ip">140.238.1.2</span></pre></div>
+      <div class="check"><b>Worked if</b> <code>docker ps</code> prints an empty table without an error.</div></div></li>
+    <li class="task" data-id="p3h"><input type="checkbox" id="c-p3h"><label class="t-title" for="c-p3h">Generate every secret at once</label>
+      <div class="t-body"><p>Copy the three settings files from their examples, then run the generator in a throwaway container:</p>
+      <div class="cmd"><pre>cd ~/stash &amp;&amp; cp deploy/postgres.env.example deploy/postgres.env &amp;&amp; cp deploy/waitlist.env.example deploy/waitlist.env &amp;&amp; cp deploy/.env.production.example deploy/.env</pre></div>
+      <div class="cmd"><pre>docker run --rm -v "$PWD/scripts:/s:ro" python:3.13-slim sh -c "pip install -q cryptography &amp;&amp; python /s/make_secrets.py"</pre></div>
+      <p>It prints three groups headed <code>---- deploy/postgres.env</code>, <code>---- deploy/waitlist.env</code> and <code>---- deploy/.env</code>. <b>Save the whole output in your password manager now</b>: it's the only copy.</p></div></li>
+    <li class="task" data-id="p3i"><input type="checkbox" id="c-p3i"><label class="t-title" for="c-p3i">Fill in the database file</label>
+      <div class="t-body"><div class="cmd"><pre>nano deploy/postgres.env</pre></div>
+      <p>Paste the three lines from the <code>postgres.env</code> group: <code>POSTGRES_PASSWORD</code>, <code>STASH_DB_PASSWORD</code> and <code>WAITLIST_DB_PASSWORD</code>. Save with Ctrl+O, Enter, then exit with Ctrl+X.</p>
+      <div class="warn">These are read only once, when the database is first created. Changing them later doesn't change the real passwords.</div></div></li>
+    <li class="task" data-id="p3j"><input type="checkbox" id="c-p3j"><label class="t-title" for="c-p3j">Fill in the product's settings</label>
+      <div class="t-body"><div class="cmd"><pre>nano deploy/.env</pre></div>
+      <div class="scroll"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+        <tr><td><code>STASH_DOMAIN</code></td><td><code data-v="addr">140-238-1-2.sslip.io</code></td></tr>
+        <tr><td><code>PUBLIC_BASE_URL</code></td><td><code>https://<span data-v="addr">140-238-1-2.sslip.io</span></code></td></tr>
+        <tr><td><code>DATABASE_URL</code>, <code>SECRET_KEY</code>, <code>ADMIN_TOKEN</code>, <code>IG_VERIFY_TOKEN</code>, <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code></td><td>From the <code>.env</code> group. <code>ADMIN_TOKEN</code> is your admin login: keep it.</td></tr>
+        <tr><td><code>APP_ENV=production</code></td><td>Comes with the group. Keep it: it makes the server refuse weak settings.</td></tr>
+        <tr><td><code>VAPID_SUBJECT</code></td><td><code>mailto:</code> plus your email. Push services contact it if something goes wrong.</td></tr>
+        <tr><td><code>IG_APP_SECRET</code></td><td>From step 2</td></tr>
+        <tr><td><code>IG_ACCESS_TOKEN</code></td><td>Leave empty for now (step 4)</td></tr>
+        <tr><td><code>IG_USERNAME</code></td><td><code data-v="handle">stash</code></td></tr>
+        <tr><td><code>DEFAULT_TIMEZONE</code></td><td>Already <code>Asia/Kolkata</code>; change it if most members live elsewhere</td></tr>
+        <tr><td><code>OPERATOR_NAME</code></td><td>Your name or your company's, shown on the privacy policy and terms</td></tr>
+        <tr><td><code>CONTACT_EMAIL</code></td><td>An inbox you read: you promise replies within 30 days. The server won't start without it.</td></tr>
+        <tr><td>Email, alerts and backup ping</td><td>Leave empty for now (steps 6 and 7)</td></tr>
+      </tbody></table></div></div></li>
+    <li class="task" data-id="p3k"><input type="checkbox" id="c-p3k"><label class="t-title" for="c-p3k">Fill in the waitlist's settings</label>
+      <div class="t-body"><div class="cmd"><pre>nano deploy/waitlist.env</pre></div>
+      <div class="scroll"><table><tbody>
+        <tr><td><code>WAITLIST_PUBLIC_URL</code></td><td><code>https://<span data-v="addr">140-238-1-2.sslip.io</span></code></td></tr>
+        <tr><td><code>WAITLIST_IG_USERNAME</code></td><td><code data-v="handle">stash</code></td></tr>
+        <tr><td><code>WAITLIST_DATABASE_URL</code>, <code>WAITLIST_ADMIN_TOKEN</code></td><td>From the <code>waitlist.env</code> group. This admin token is the waitlist's own login.</td></tr>
+        <tr><td><code>WAITLIST_CORE_ADMIN_TOKEN</code></td><td>The same value as <code>ADMIN_TOKEN</code> in <code>deploy/.env</code>, so <b>Invite</b> can ask the product for invite links</td></tr>
+      </tbody></table></div></div></li>
+    <li class="task" data-id="p3l"><input type="checkbox" id="c-p3l"><label class="t-title" for="c-p3l">Start everything</label>
+      <div class="t-body"><div class="cmd"><pre>sh deploy/deploy.sh</pre></div>
+      <p>The first build takes 5 to 10 minutes. Then open these in a browser:</p><ul>
+        <li><a data-href="https://{addr}/healthz" href="#">https://<span data-v="addr">140-238-1-2.sslip.io</span>/healthz</a> should show <code>"ok":true</code> and <code>"dry_run":true</code>, with a padlock.</li>
+        <li><a data-href="https://{addr}/" href="#">https://<span data-v="addr">140-238-1-2.sslip.io</span>/</a> should show the home page with the waitlist form.</li>
+        <li><a data-href="https://{addr}/privacy" href="#">/privacy</a> should show your name and contact email.</li>
+      </ul><div class="warn">If something doesn't load, run <code>docker compose -f deploy/docker-compose.yml logs --tail 50</code>. A "refusing to start" message names the exact setting to fix. See the "If something goes wrong" table at the end.</div></div></li>
+    <li class="task" data-id="p3m"><input type="checkbox" id="c-p3m"><label class="t-title" for="c-p3m">Turn on nightly backups</label>
+      <div class="t-body"><div class="cmd"><pre>(crontab -l 2&gt;/dev/null; echo "17 3 * * * $HOME/stash/deploy/backup.sh &gt;&gt; $HOME/stash-backup.log 2&gt;&amp;1") | crontab -</pre></div>
+      <p>Run it once now to check it works:</p>
+      <div class="cmd"><pre>sh ~/stash/deploy/backup.sh &amp;&amp; ls -lh ~/stash-backups</pre></div>
+      <div class="check"><b>Worked if</b> it lists a <code>stash-…dump</code> and a <code>stash_waitlist-…dump</code>.</div></div></li>
+    <li class="task" data-id="p3n"><input type="checkbox" id="c-p3n"><label class="t-title" for="c-p3n">Stop Oracle from reclaiming the free server</label>
+      <div class="t-body"><p>Oracle's policy says it may reclaim an Always Free machine that stays nearly idle for a week, and a small private beta can look idle. The common safeguard: upgrade the account to <b>Pay As You Go</b> (<b>Billing → Upgrade and manage payment</b>). Always Free resources stay free, and idle reclamation no longer applies. Check Oracle's current terms when you do it, and set a budget alert of ₹100 to be safe.</p></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p4" data-name="Connect Instagram">
+  <div class="ph-head"><span class="ph-n">4</span><h2>Connect Instagram</h2><span class="ph-meta">15 min, Meta app + server</span></div>
+  <p class="ph-why">Back on the Meta app's <b>API setup with Instagram login</b> page.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p4a"><input type="checkbox" id="c-p4a"><label class="t-title" for="c-p4a">Generate the access token</label>
+      <div class="t-body"><p><b>Generate access tokens</b> → add your Instagram account → log in to it and approve. Copy the token into your password manager. It becomes <code>IG_ACCESS_TOKEN</code>.</p></div></li>
+    <li class="task" data-id="p4b"><input type="checkbox" id="c-p4b"><label class="t-title" for="c-p4b">Connect the webhook</label>
+      <div class="t-body"><p>In <b>Configure webhooks</b>:</p><ul>
+        <li><b>Callback URL:</b> <code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/webhooks/instagram</code></li>
+        <li><b>Verify token:</b> your <code>IG_VERIFY_TOKEN</code>. Show it on the server with <code>grep IG_VERIFY_TOKEN ~/stash/deploy/.env</code>.</li>
+      </ul><p>Click <b>Verify and save</b>, then subscribe to the <b>messages</b> field.</p>
+      <div class="check"><b>Worked if</b> Meta accepts it. If not, the server isn't reachable yet, or the verify token doesn't match.</div></div></li>
+    <li class="task" data-id="p4c"><input type="checkbox" id="c-p4c"><label class="t-title" for="c-p4c">Give the server the token</label>
+      <div class="t-body"><p>Put it after <code>IG_ACCESS_TOKEN=</code> in <code>deploy/.env</code>, then restart the product:</p>
+      <div class="cmd"><pre>nano ~/stash/deploy/.env</pre></div>
+      <div class="cmd"><pre>cd ~/stash &amp;&amp; sh deploy/deploy.sh product</pre></div>
+      <div class="check"><b>Worked if</b> <code>/healthz</code> now shows <code>"dry_run":false</code>. From now on the token renews itself every week.</div></div></li>
+    <li class="task" data-id="p4d"><input type="checkbox" id="c-p4d"><label class="t-title" for="c-p4d">Add the policy links and icon</label>
+      <div class="t-body"><p>In <b>App settings → Basic</b>:</p><ul>
+        <li><b>Privacy policy URL:</b> <code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/privacy</code></li>
+        <li><b>Terms of service URL:</b> <code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/terms</code></li>
+        <li><b>User data deletion:</b> choose "Data deletion instructions URL", and enter <code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/data-deletion</code></li>
+        <li><b>App icon:</b> <code>docs/app-icon-1024.png</code>. <b>Category:</b> Lifestyle. <b>Contact email:</b> your <code>CONTACT_EMAIL</code>.</li>
+      </ul><p>Click <b>Save changes</b>.</p></div></li>
+    <li class="task" data-id="p4e"><input type="checkbox" id="c-p4e"><label class="t-title" for="c-p4e">Add your beta friends as testers</label>
+      <div class="t-body"><p>While the app is in development mode, only accounts with a role on it can talk to Stash. That's perfect for a private beta. In <b>App roles → Roles → Add people</b>, choose the <b>Instagram Tester</b> role and enter their Instagram username (including the account you'll test from).</p>
+      <p>Each person accepts on the web: <a href="https://www.instagram.com/accounts/manage_access/">instagram.com → Settings → Apps and websites → Tester invites</a> → Accept.</p>
+      <div class="warn">Meta moves these screens around. If a name differs, look for "Instagram Tester".</div></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p5" data-name="First real test">
+  <div class="ph-head"><span class="ph-n">5</span><h2>The first real test</h2><span class="ph-meta">15 min, phone + laptop</span></div>
+  <p class="ph-why">You, as the first member, end to end.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p5a"><input type="checkbox" id="c-p5a"><label class="t-title" for="c-p5a">Make yourself an invite</label>
+      <div class="t-body"><p>Open <a data-href="https://{addr}/admin" href="#">https://<span data-v="addr">140-238-1-2.sslip.io</span>/admin</a> and sign in with <code>ADMIN_TOKEN</code>. Under <b>Create invite</b>, enter your name and click <b>Create</b>. Copy the link.</p></div></li>
+    <li class="task" data-id="p5b"><input type="checkbox" id="c-p5b"><label class="t-title" for="c-p5b">Join and link your Instagram</label>
+      <div class="t-body"><p>Open the invite on your phone and enter your name. You'll get a code like <code>STASH-ABC123</code>. From your <b>personal</b> Instagram account (a tester from step 4), send that code to @<span class="v" data-v="handle">stash</span>.</p>
+      <div class="check"><b>Worked if</b> Stash replies "You're in…" with a link to your library.</div></div></li>
+    <li class="task" data-id="p5c"><input type="checkbox" id="c-p5c"><label class="t-title" for="c-p5c">Save your first reel</label>
+      <div class="t-body"><p>On any reel, tap the paper plane → @<span class="v" data-v="handle">stash</span> → Send. To watch it arrive live, on the server:</p>
+      <div class="cmd"><pre>cd ~/stash &amp;&amp; docker compose -f deploy/docker-compose.yml logs -f stash</pre></div>
+      <div class="check"><b>Worked if</b> within seconds you get "Saved to &lt;shelf&gt; ✓", and the reel shows up in the app from the link.</div>
+      <div class="warn">Saved, but the title or link is missing? Instagram's message is shaped differently than expected. Send Claude one log line of the webhook body (it holds no secrets) and the parser can be fixed in minutes. Nothing arrives at all? Check step 1's Connected tools setting and the <b>messages</b> subscription.</div></div></li>
+    <li class="task" data-id="p5d"><input type="checkbox" id="c-p5d"><label class="t-title" for="c-p5d">Try the chat commands</label>
+      <div class="t-body"><p>In the same chat, send <code>#goa-trip remind sat 7pm</code>, then <code>find</code> plus a word from the reel, then <code>help</code>. Then try <code>human</code> (Stash goes quiet; after step 6 it also alerts your phone) and <code>bot</code> (it comes back).</p></div></li>
+    <li class="task" data-id="p5e"><input type="checkbox" id="c-p5e"><label class="t-title" for="c-p5e">Set up the app on your phone</label>
+      <div class="t-body"><ul>
+        <li><b>iPhone:</b> open the app link in Safari → Share → Add to Home Screen, then open Stash from the home screen.</li>
+        <li><b>Android:</b> open it in Chrome → menu → Install app.</li>
+        <li>Then tap the <b>bell → Turn on</b> notifications, and <b>Send me a test</b>.</li>
+      </ul></div></li>
+    <li class="task" data-id="p5f"><input type="checkbox" id="c-p5f"><label class="t-title" for="c-p5f">Import your old saves</label>
+      <div class="t-body"><p>In Instagram: <b>Accounts Center → Your information and permissions → Download your information → Some of your information → Saved</b>, format <b>JSON</b>, date range <b>All time</b>. When Instagram emails you the file, open Stash → <b>Import from Instagram</b> and drop the ZIP.</p>
+      <div class="check"><b>Worked if</b> your collections appear as piles. Something looks wrong? Tell Claude: the parser was built from Instagram's documented format, and this is the first real file.</div></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p6" data-name="Monitoring">
+  <div class="ph-head"><span class="ph-n">6</span><h2>Monitoring</h2><span class="ph-meta">15 min, all free</span></div>
+  <p class="ph-why">Three alarms, so problems reach your phone before members notice.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p6a"><input type="checkbox" id="c-p6a"><label class="t-title" for="c-p6a">Get phone alerts with ntfy</label>
+      <div class="t-body"><ol>
+        <li>Install the <b>ntfy</b> app, and subscribe to a long random topic like <code>stash-alerts-7f3k9q2x</code>. Anyone who guesses it can read it, so make it long.</li>
+        <li>Set <code>ALERT_WEBHOOK_URL=https://ntfy.sh/</code> plus your topic in <code>deploy/.env</code>, and set <code>WAITLIST_ALERT_WEBHOOK_URL</code> to the same value in <code>deploy/waitlist.env</code>.</li>
+        <li>Restart both services:</li>
+      </ol>
+      <div class="cmd"><pre>cd ~/stash &amp;&amp; sh deploy/deploy.sh all</pre></div>
+      <div class="check"><b>Worked if</b> pressing <b>Send a test alert</b> on the admin page's <b>Health</b> card buzzes your phone.</div></div></li>
+    <li class="task" data-id="p6b"><input type="checkbox" id="c-p6b"><label class="t-title" for="c-p6b">Watch uptime with UptimeRobot</label>
+      <div class="t-body"><p>At <a href="https://uptimerobot.com">uptimerobot.com</a> (free), add two HTTP(s) monitors, and turn on alerts by email or in their app:</p><ul>
+        <li><code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/healthz</code></li>
+        <li><code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/waitlist/healthz</code></li>
+      </ul><p>Both answer 503, naming the problem, if the database, worker, messages, reminders or Instagram token need attention.</p></div></li>
+    <li class="task" data-id="p6c"><input type="checkbox" id="c-p6c"><label class="t-title" for="c-p6c">Watch backups with healthchecks.io</label>
+      <div class="t-body"><p>At <a href="https://healthchecks.io">healthchecks.io</a> (free), create a check with period <b>1 day</b> and grace <b>2 hours</b>. Put its ping URL in <code>deploy/.env</code> as <code>BACKUP_PING_URL</code>. No restart is needed: the backup script reads it each night.</p></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p7" data-name="Email">
+  <div class="ph-head"><span class="ph-n">7</span><h2>Email</h2><span class="ph-meta">20 min, optional</span></div>
+  <p class="ph-why">Email is for reminders when the DM window has closed, waitlist confirmations, invite emails and email alerts. Skip it for a small beta. Everything else still works.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p7a"><input type="checkbox" id="c-p7a"><label class="t-title" for="c-p7a">Connect an email provider</label>
+      <div class="t-body"><p>Make a free account at <a href="https://www.brevo.com">Brevo</a> or <a href="https://resend.com">Resend</a>, and verify a sender address or domain. Copy its SMTP settings into:</p><ul>
+        <li><code>deploy/.env</code>: <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASSWORD</code> and <code>MAIL_FROM</code>. Optionally <code>ALERT_EMAIL</code>.</li>
+        <li><code>deploy/waitlist.env</code>: the same values under <code>WAITLIST_SMTP_*</code> and <code>WAITLIST_MAIL_FROM</code>.</li>
+      </ul><div class="cmd"><pre>cd ~/stash &amp;&amp; sh deploy/deploy.sh all</pre></div>
+      <div class="check"><b>Worked if</b> <b>Send me a test</b> in the app shows "Email: sent", and the email arrives.</div></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p8" data-name="Legal">
+  <div class="ph-head"><span class="ph-n">8</span><h2>Legal</h2><span class="ph-meta">before a public launch</span></div>
+  <p class="ph-why">The pages describe exactly what the code does, but they aren't legal advice.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p8a"><input type="checkbox" id="c-p8a"><label class="t-title" for="c-p8a">Read your three pages</label>
+      <div class="t-body"><p>Read <a data-href="https://{addr}/privacy" href="#">privacy</a>, <a data-href="https://{addr}/terms" href="#">terms</a> and <a data-href="https://{addr}/data-deletion" href="#">data deletion</a> with your details in place. Check each promise is one you can keep: for example, replying within 30 days.</p></div></li>
+    <li class="task" data-id="p8b"><input type="checkbox" id="c-p8b"><label class="t-title" for="c-p8b">Have a lawyer review them</label>
+      <div class="t-body"><p>A lawyer should review them before you open to the public. The policy names the EU's GDPR and India's DPDP Act. You also choose the <b>age limit</b>: it's set to 18+, the simplest fit with India's law, though Instagram allows 13+. Ask Claude to change any wording, and the tests will keep the pages honest.</p></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="p9" data-name="Start using it">
+  <div class="ph-head"><span class="ph-n">9</span><h2>Start using it</h2><span class="ph-meta">every day from here</span></div>
+  <p class="ph-why">Stash is live. This is the running order for a private beta.</p>
+  <ul class="tasks">
+    <li class="task" data-id="p9a"><input type="checkbox" id="c-p9a"><label class="t-title" for="c-p9a">Invite your first five friends</label>
+      <div class="t-body"><p>Each friend needs to be an Instagram Tester (step 4) until App Review. Then either:</p><ul>
+        <li><b>Product admin</b> (<code>/admin</code>): create an invite per person and send them the link.</li>
+        <li><b>Waitlist admin</b> (<a data-href="https://{addr}/waitlist/admin" href="#">/waitlist/admin</a>, with <code>WAITLIST_ADMIN_TOKEN</code>): people who joined on the home page are listed in order. <b>Invite</b> creates a link, and emails it if email is set up.</li>
+      </ul><p>Tell each friend: "Open the link, send the code to @<span class="v" data-v="handle">stash</span>, then share reels to it."</p></div></li>
+    <li class="task" data-id="p9b"><input type="checkbox" id="c-p9b"><label class="t-title" for="c-p9b">Share the home page</label>
+      <div class="t-body"><p>Your launch link is <code>https://<span data-v="addr">140-238-1-2.sslip.io</span>/</code>. Use it in the X and LinkedIn posts with the launch film. The link preview uses the share image automatically.</p></div></li>
+    <li class="task" data-id="p9c"><input type="checkbox" id="c-p9c"><label class="t-title" for="c-p9c">Learn your daily rhythm</label>
+      <div class="t-body"><ul>
+        <li><b>An alert buzzes:</b> open the admin page's <b>Health</b> card, which names the problem. Then check the logs with <code>docker compose -f deploy/docker-compose.yml logs --tail 100 stash</code>.</li>
+        <li><b>"Someone asked to talk to a person":</b> reply from the @<span class="v" data-v="handle">stash</span> inbox in the Instagram app within 24 hours.</li>
+        <li><b>A privacy or deletion email arrives:</b> answer within 30 days. Most people can self-serve from Account in the app.</li>
+      </ul></div></li>
+    <li class="task" data-id="p9d"><input type="checkbox" id="c-p9d"><label class="t-title" for="c-p9d">Update Stash when new code lands</label>
+      <div class="t-body"><div class="cmd"><pre>cd ~/stash &amp;&amp; sh deploy/deploy.sh</pre></div>
+      <p>It pulls <code>main</code> and rebuilds only what changed: waitlist-only changes rebuild just the waitlist, and docs or tests rebuild nothing. Database changes apply on their own. After editing a settings file, run <code>sh deploy/deploy.sh product</code> or <code>waitlist</code>.</p></div></li>
+    <li class="task" data-id="p9e"><input type="checkbox" id="c-p9e"><label class="t-title" for="c-p9e">Rehearse a restore, monthly</label>
+      <div class="t-body"><p>Copy the backups to your laptop (run this <b>on your laptop</b>):</p>
+      <div class="cmd"><pre>scp -i <span data-v="key">~/Downloads/ssh-key.key</span> -r ubuntu@<span data-v="ip">140.238.1.2</span>:stash-backups ./stash-backups</pre></div>
+      <p>Then, on the server, rehearse restoring yesterday's product backup into a spare database, without touching the live one:</p>
+      <div class="cmd"><pre>cd ~/stash/deploy &amp;&amp; f=$(ls -t ~/stash-backups/stash-*.dump | head -1) &amp;&amp; docker compose exec -T postgres sh -c 'dropdb -U postgres --if-exists restore_test; createdb -U postgres restore_test' &amp;&amp; docker compose exec -T postgres pg_restore -U postgres --no-owner -d restore_test &lt; "$f" &amp;&amp; docker compose exec -T postgres psql -U postgres -d restore_test -c "select count(*) as saves from saves" &amp;&amp; docker compose exec -T postgres dropdb -U postgres restore_test</pre></div>
+      <div class="check"><b>Worked if</b> it prints the number of saves.</div></div></li>
+    <li class="task" data-id="p9f"><input type="checkbox" id="c-p9f"><label class="t-title" for="c-p9f">Open to everyone: Meta App Review</label>
+      <div class="t-body"><p>When the beta is ready for strangers, follow <a href="https://github.com/Maherimtiyaz/stash/blob/main/docs/APP_REVIEW.md">docs/APP_REVIEW.md</a>. It has the checklist, reviewer instructions, a 3-minute screencast script and paste-ready text for each permission. Meta may also ask for Business Verification, which needs official business documents, so start that early.</p></div></li>
+  </ul>
+</section>
+
+<section class="phase" id="trouble" data-skip="1">
+  <div class="ph-head"><h2>If something goes wrong</h2></div>
+  <div class="scroll"><table><thead><tr><th>You see</th><th>Do this</th></tr></thead><tbody>
+    <tr><td>"Refusing to start in production"</td><td>The message names each setting to fix. Edit that file, then <code>sh deploy/deploy.sh product</code> (or <code>waitlist</code>).</td></tr>
+    <tr><td>"password authentication failed"</td><td>A password in <code>DATABASE_URL</code> or <code>WAITLIST_DATABASE_URL</code> doesn't match <code>deploy/postgres.env</code>. Copy it again from your saved secrets output.</td></tr>
+    <tr><td>No padlock, or the site doesn't load</td><td>Check ports 80 and 443 are open (step 3) and <code>STASH_DOMAIN</code> is right. Then read the logs: <code>docker compose -f deploy/docker-compose.yml logs caddy --tail 50</code>.</td></tr>
+    <tr><td>Meta won't verify the webhook</td><td><code>/healthz</code> must load over HTTPS first, and the verify token must match <code>IG_VERIFY_TOKEN</code> exactly.</td></tr>
+    <tr><td>Reels get no reply</td><td>Is Connected tools on (step 1)? Is the <b>messages</b> field subscribed? Is the sender an Instagram Tester? Does <code>/healthz</code> show <code>"dry_run":false</code>? Then watch the <code>stash</code> logs while you send.</td></tr>
+    <tr><td>The admin page's Instagram token card shows errors</td><td>The token was revoked (e.g. a password change). Generate a new one (step 4), put it in <code>deploy/.env</code>, then <code>sh deploy/deploy.sh product</code>.</td></tr>
+    <tr><td>A secret leaked</td><td>Make a new one with the generator (step 3), replace it in the file, then <code>sh deploy/deploy.sh all</code>. For a Meta secret, reset it in the Meta app first. Database passwords need to be changed inside Postgres too: ask Claude for the exact commands.</td></tr>
+    <tr><td>Anything else</td><td>Copy the last 50 log lines (they never include secrets), and ask Claude.</td></tr>
+  </tbody></table></div>
+  <p class="foot">The written version of these steps is <a href="https://github.com/Maherimtiyaz/stash/blob/main/GO_LIVE.md">GO_LIVE.md</a>. How Stash works inside: <a href="https://github.com/Maherimtiyaz/stash/blob/main/docs/TECHNICAL.md">docs/TECHNICAL.md</a>.</p>
+</section>
+
+  </div>
+</div></div>
+
+<script>
+{
+  const KEY = "stash-go-live-v1";
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const state = Object.assign({ done: {}, v: {} }, load());
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  const phases = [...document.querySelectorAll(".phase:not([data-skip])")];
+  const tasks = [...document.querySelectorAll(".task")];
+  const defaults = { ip: "140.238.1.2", addr: "140-238-1-2.sslip.io", handle: "stash", key: "~/Downloads/ssh-key.key" };
+
+  const val = (k) => (state.v[k] || "").trim() || defaults[k];
+  function fill() {
+    document.querySelectorAll("[data-v]").forEach((el) => { el.textContent = val(el.dataset.v); });
+    document.querySelectorAll("[data-href]").forEach((a) => { a.href = a.dataset.href.replace("{addr}", val("addr")); });
+  }
+  const form = document.getElementById("vals");
+  ["ip", "addr", "handle", "key"].forEach((k) => {
+    const input = form.elements[k];
+    input.value = state.v[k] || "";
+    input.addEventListener("input", () => {
+      let x = input.value.trim();
+      if (k === "handle") x = x.replace(/^@/, "");
+      if (k === "addr") x = x.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      state.v[k] = x;
+      if (k === "ip" && /^\d+\.\d+\.\d+\.\d+$/.test(x) && (!state.v.addr || /^\d+-\d+-\d+-\d+\.sslip\.io$/.test(state.v.addr))) {
+        state.v.addr = x.replace(/\./g, "-") + ".sslip.io"; form.elements.addr.value = state.v.addr;
+      }
+      save(); fill();
+    });
+  });
+  form.addEventListener("submit", (e) => e.preventDefault());
+
+  const stops = document.getElementById("stops"), toc = document.getElementById("toc");
+  stops.insertAdjacentHTML("beforeend", phases.map((p, i) =>
+    `<li class="stop" data-p="${p.id}"><a href="#${p.id}"><span class="dot">${i}</span><span class="nm"></span><span class="ct"></span></a></li>`).join(""));
+  toc.innerHTML = phases.map((p) => `<a href="#${p.id}" data-p="${p.id}"></a>`).join("") + `<a href="#trouble">If something goes wrong</a>`;
+  phases.forEach((p) => {
+    stops.querySelector(`[data-p="${p.id}"] .nm`).textContent = p.dataset.name;
+    toc.querySelector(`[data-p="${p.id}"]`).textContent = p.dataset.name;
+  });
+
+  function render() {
+    let total = 0, done = 0, current = null, lastDone = -1;
+    phases.forEach((p, i) => {
+      const ts = [...p.querySelectorAll(".task")], d = ts.filter((t) => state.done[t.dataset.id]).length;
+      total += ts.length; done += d;
+      const complete = d === ts.length;
+      if (complete) lastDone = i; else if (current === null) current = p.id;
+      const stop = stops.querySelector(`[data-p="${p.id}"]`);
+      stop.classList.toggle("done", complete); stop.classList.toggle("now", p.id === current);
+      stop.querySelector(".ct").textContent = `${d}/${ts.length}`;
+      toc.querySelector(`[data-p="${p.id}"]`).classList.toggle("done", complete);
+    });
+    tasks.forEach((t) => { const on = !!state.done[t.dataset.id]; t.classList.toggle("ok", on); t.querySelector("input").checked = on; });
+    document.getElementById("count").firstChild.textContent = `${done} / ${total}`;
+    const frac = phases.length > 1 ? Math.max(0, lastDone) / (phases.length - 1) : 0;
+    document.getElementById("fill").style.width = (lastDone < 0 ? 0 : frac * 90) + "%";
+  }
+  tasks.forEach((t) => t.querySelector("input").addEventListener("change", (e) => { state.done[t.dataset.id] = e.target.checked; save(); render(); }));
+
+  let armed = false;
+  const reset = document.getElementById("reset");
+  reset.addEventListener("click", () => {
+    if (!armed) { armed = true; reset.textContent = "Click again to clear ticks"; setTimeout(() => { armed = false; reset.textContent = "Start over"; }, 3000); return; }
+    state.done = {}; save(); render(); armed = false; reset.textContent = "Start over";
+  });
+
+  document.querySelectorAll(".cmd").forEach((box) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Copy";
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(box.querySelector("pre").textContent); b.textContent = "Copied"; b.classList.add("yes"); }
+      catch (e) { b.textContent = "Select and copy"; }
+      setTimeout(() => { b.textContent = "Copy"; b.classList.remove("yes"); }, 1600);
+    });
+    box.appendChild(b);
+  });
+
+  fill(); render();
+}
+</script>
+</body>
+</html>
